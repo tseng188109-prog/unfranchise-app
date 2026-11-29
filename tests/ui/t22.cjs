@@ -11,7 +11,7 @@ const sheet = p => p.locator('div[style*="max-width: 520px"]').last()
     let s = sheet(p); await s.getByRole('button',{name:/換人|選 ›/}).click(); await p.waitForTimeout(400)
     await p.locator('input[placeholder="搜尋姓名…"]').fill('張'); await p.getByRole('button',{name:'張雅婷',exact:true}).last().click(); await p.waitForTimeout(400)
     s = sheet(p); await s.getByRole('button',{name:r}).click()
-    if (r==='約成了') { await s.getByRole('button',{name:'選日期'}).last().click(); await p.waitForTimeout(300); await p.getByRole('button',{name:String(Number((await p.evaluate(()=>window.__add(2))).slice(8,10))),exact:true}).last().click(); await p.waitForTimeout(200) }
+    if (r==='約成了') { await s.getByRole('button',{name:'選日期'}).last().click(); await p.waitForTimeout(300); if (await p.evaluate(()=>window.__add(2).slice(0,7)!==window.__T.slice(0,7))) { await p.getByRole('button',{name:'下個月'}).last().click(); await p.waitForTimeout(200) } await p.getByRole('button',{name:String(Number((await p.evaluate(()=>window.__add(2))).slice(8,10))),exact:true}).last().click(); await p.waitForTimeout(200) }
     await sheet(p).getByRole('button',{name:'記下來'}).click(); await p.waitForTimeout(1500)
     console.log(`張雅婷 ${r} 後:`, await cnt())
   }

@@ -77,7 +77,8 @@ let fail = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); i
   await p.keyboard.press('Escape')
   await p.mouse.click(200, 80); await p.waitForTimeout(300)
   // 展開沈：他邀我當搭檔 → 好啊
-  await p.getByText('本週 1/7 天').click(); await p.waitForTimeout(400)
+  // 展開沈那一列（週日、週一時大家的「本週 幾/7 天」可能一樣，要用名字找那一列）
+  await p.locator('div[style*="cursor: pointer"]').filter({ has: p.getByText('沈', { exact: true }) }).getByText(/本週 \d\/7 天/).last().click(); await p.waitForTimeout(400)
   t = await text(p)
   ok(t.includes('沈想跟你當搭檔'), '展開沈：看到他的邀請')
   await p.getByRole('button', { name: '好啊' }).click(); await p.waitForTimeout(600)

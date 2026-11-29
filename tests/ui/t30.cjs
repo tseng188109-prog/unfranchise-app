@@ -1,4 +1,10 @@
 const { chromium, devices } = require('playwright')
+// 約見面的日期選「明天」（原本寫死 28 號，過了 28 號就選不到）；明天是下個月就先翻到下個月
+async function pickTomorrow(p) {
+  const d = await p.evaluate(() => window.__add(1))
+  if (await p.evaluate(x => x.slice(0, 7) !== window.__T.slice(0, 7), d)) { await p.getByRole('button', { name: '下個月' }).last().click(); await p.waitForTimeout(200) }
+  await p.getByRole('button', { name: String(Number(d.slice(8, 10))), exact: true }).last().click()
+}
 let fail = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fail = 1 }
 ;(async () => {
   const b = await chromium.launch(); const errs = []
@@ -52,7 +58,7 @@ let fail = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); i
   await p.getByRole('button', { name: '記一次邀約' }).first().click(); await p.waitForTimeout(500)
   await p.getByRole('button', { name: '約成了', exact: true }).last().click(); await p.waitForTimeout(200)
   await p.getByRole('button', { name: '選日期', exact: true }).last().click(); await p.waitForTimeout(300)
-  await p.getByRole('button', { name: '28', exact: true }).last().click()
+  await pickTomorrow(p)
   await p.waitForTimeout(200); await dlg(p).getByRole('button', { name: '記下來' }).click()
   t = await waitToast(p)
   ok(t.includes('開口了，就算數') && t.includes('罐子搖了一下'), '邀約約成 → ' + t)
@@ -120,7 +126,7 @@ let fail = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); i
   await p.getByRole('button', { name: '一對一會談', exact: true }).last().click()
   await p.getByRole('button', { name: '約成了', exact: true }).last().click(); await p.waitForTimeout(200)
   await p.getByRole('button', { name: '選日期', exact: true }).last().click(); await p.waitForTimeout(300)
-  await p.getByRole('button', { name: '28', exact: true }).last().click()
+  await pickTomorrow(p)
   await p.waitForTimeout(200); await p.getByRole('button', { name: '記下來' }).click()
   up = false; for (let i = 0; i < 70 && !up; i++) { await p.waitForTimeout(100); up = (await p.textContent('body')).includes('核桃浮上來了') }
   t = await p.textContent('body'); ok(up && t.includes('鄭補記') && t.includes('答應聽一對一會談'), '補記昨天約成一對一會談 → 核桃浮上來了')

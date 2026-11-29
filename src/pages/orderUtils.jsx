@@ -167,12 +167,13 @@ export function buildRows({ userId, customerId, orderId, date, lines, calc }) {
     is_gift: !!l.is_gift,
     line_kind: null,
   }))
+  // 每一列都要有同樣的欄位：一次寫好幾列時，少寫的欄位會變成空值，數量（quantity）不能是空的
   calc.adjResults.forEach(a => {
     if (a.kind === 'discount') {
-      rows.push({ ...base, product_name: `折扣（${a.label}）`, type: 'BV', points: 0,
+      rows.push({ ...base, product_name: `折扣（${a.label}）`, quantity: 1, type: 'BV', points: 0,
         amount: -a.amount, cost: 0, is_gift: false, line_kind: KIND_DISCOUNT })
     } else if (a.kind === 'shipping_me') {
-      rows.push({ ...base, product_name: '運費（我出）', type: 'BV', points: 0,
+      rows.push({ ...base, product_name: '運費（我出）', quantity: 1, type: 'BV', points: 0,
         amount: 0, cost: a.amount, is_gift: false, line_kind: KIND_SHIPPING })
     }
   })

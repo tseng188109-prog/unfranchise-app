@@ -32,7 +32,14 @@ function q(name) {
     return r
   }
   const run = () => {
-    if (mode === 'insert') { const arr = Array.isArray(payload) ? payload : [payload]; const out = arr.map(v => { const r = { id: 'x' + (seq++), created_at: new Date().toISOString(), ...v }; db[name].push(r); return r }); window.__ops.push(['insert', name, payload]); return { data: single ? out[0] : out, error: null } }
+    if (mode === 'insert') { let arr = Array.isArray(payload) ? payload : [payload];
+      // 跟真的 Supabase 一樣：一次寫好幾列時，欄位以所有列的聯集為準，某一列少寫的欄位會變成空值（不是預設值）
+      if (arr.length > 1) { const keys = [...new Set(arr.flatMap(v => Object.keys(v)))]; arr = arr.map(v => Object.fromEntries(keys.map(k => [k, k in v ? v[k] : null]))) }
+      // 資料庫裡不能是空值的欄位
+      const NOT_NULL = { transactions: ['quantity'] }
+      const bad = (NOT_NULL[name] || []).find(k => arr.some(v => k in v && v[k] === null))
+      if (bad) { window.__ops.push(['insert-error', name, bad]); return { data: null, error: { message: `null value in column "${bad}" of relation "${name}" violates not-null constraint` } } }
+      db[name] = db[name] || []; const out = arr.map(v => { const r = { id: 'x' + (seq++), created_at: new Date().toISOString(), ...v }; db[name].push(r); return r }); window.__ops.push(['insert', name, payload]); return { data: single ? out[0] : out, error: null } }
     if (mode === 'update') { rows().forEach(r => Object.assign(r, payload)); window.__ops.push(['update', name, payload]); return { data: null, error: null } }
     if (mode === 'delete') { const del = new Set(rows()); db[name] = db[name].filter(r => !del.has(r)); window.__ops.push(['delete', name]); return { data: null, error: null } }
     let r = rows().map(embed)

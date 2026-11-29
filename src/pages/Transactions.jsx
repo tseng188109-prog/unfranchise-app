@@ -294,7 +294,7 @@ export default function Transactions() {
       const customerId = (phone && phoneMap[phone]) || (r.customer_name && nameMap[r.customer_name]) || null
       return {
         user_id: user.id, customer_id: customerId, date: r.date,
-        product_name: r.product_name, type: r.type, points: Number(r.points),
+        product_name: r.product_name, quantity: 1, type: r.type, points: Number(r.points),
         amount: r.amount ? Number(r.amount) : 0, cost: r.cost ? Number(r.cost) : 0,
         is_gift: r.is_gift === 'true' || r.is_gift === '1',
       }

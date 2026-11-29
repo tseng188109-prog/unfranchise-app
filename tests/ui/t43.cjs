@@ -23,7 +23,10 @@ let fail = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); i
   let p = await open({ viewport: { width: 1440, height: 1000 } })
   let t = await monthText(p)
   ok(t.includes('已經完成的 7 筆'), '這個月已經見完 7 位：收成一行')
-  ok(t.includes('王怡茜') && t.includes('一對一聊聊'), '接下來的安排照樣看得到')
+  // 這筆約在兩天後；月底的時候兩天後已經是下個月，不在「這個月的安排」裡
+  const in2 = await p.evaluate(() => window.__add(2).slice(0, 7) === window.__T.slice(0, 7))
+  if (in2) ok(t.includes('王怡茜') && t.includes('一對一聊聊'), '接下來的安排照樣看得到')
+  else console.log('（兩天後是下個月，略過「接下來的安排」檢查）')
   ok(!t.includes('新店址看現場') && !t.includes('吃拉麵'), '已經完成的先不顯示')
   await p.getByRole('button', { name: /已經完成的 7 筆/ }).click(); await p.waitForTimeout(400)
   t = await monthText(p)
@@ -63,7 +66,10 @@ let fail = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); i
     await p2.evaluate(() => window.scrollTo(0, 300)); await p2.waitForTimeout(300)
     const y0 = await p2.evaluate(() => document.querySelector('.daily-today').getBoundingClientRect().top)
     const label0 = await p2.evaluate(() => document.querySelector('.daily-datebar').innerText)
-    const cells = p2.locator('.daily-today').getByText('一', { exact: true })
+    // 點這週裡「昨天」那一格（今天以後的日子不能點）；今天是週六（一週第一天）就點不到，略過
+    const yd = await p2.evaluate(() => { const d = new Date(window.__T + 'T00:00:00'); return d.getDay() === 6 ? null : '日一二三四五六'[(d.getDay() + 6) % 7] })
+    if (!yd) { console.log('（今天是週六，這週沒有昨天可以點，略過）'); await p2.context().close(); continue }
+    const cells = p2.locator('.daily-today').getByText(yd, { exact: true })
     await cells.first().click()
     let gone = false
     for (let i = 0; i < 15; i++) { await p2.waitForTimeout(60); if (!(await p2.evaluate(() => !!document.querySelector('.daily-month')))) gone = true }
