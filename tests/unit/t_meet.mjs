@@ -1,4 +1,4 @@
-import { pickMeet, rankMeet, whyOf, isResting, nextRest, sayFor, canPick } from '../../src/lib/meetPick.js'
+import { pickMeet, rankMeet, whyOf, isResting, nextRest, sayFor, canPick, nextHist, nextSnooze, restDaysFor, birthdayIn } from '../../src/lib/meetPick.js'
 let P = 0, F = 0; const ok = (c, m) => { if (c) P++; else { F++; console.log('FAIL', m) } }
 const T = '2026-11-13' // 週五
 const ctx0 = { lastMeet: {}, lastPlan: {}, sampleAt: {}, rest: {} }
@@ -39,7 +39,7 @@ ok(!canPick(C('f', { interest_level: '沒興趣', last_contact_date: '2026-11-01
 ok(!isResting({ x: T }, 'x', T), '今天推薦的今天照樣推')
 ok(isResting({ x: '2026-11-12' }, 'x', T) && isResting({ x: '2026-11-10' }, 'x', T), '1~3 天前推薦過 → 休息')
 ok(!isResting({ x: '2026-11-09' }, 'x', T), '4 天前推薦過 → 可以再出現')
-const nr = nextRest({ old: '2026-11-01', y: '2026-11-11' }, 'z', T)
+const nr = nextRest({ old: '2026-10-25', y: '2026-11-11' }, 'z', T)
 ok(!('old' in nr) && nr.y === '2026-11-11' && nr.z === T, '清掉過期的休息紀錄')
 // 排序：第一類優先，首選 10 在同類先
 const list = [C('w', { last_contact_date: '2026-11-12' }), C('m'), C('t', { last_contact_date: '2026-11-12', is_top10: true }), C('n', { last_contact_date: '2026-11-12' })]
@@ -77,4 +77,52 @@ ok(whyOf(C('h', { interest_level: '很有興趣' }), { ...ctx0, lastMeet: { h: {
 const rk2 = rankMeet([C('s1'), C('w9', { interest_level: '有點興趣' })], { ...ctx0, sampleAt: { s1: '2026-11-05' } }, T)
 ok(rk2[0].id === 'w9' && rk2[1].id === 's1', '核桃在試用品前面')
 ok(sayFor(2, T).includes('你上次說想多了解') && sayFor(3, T).includes('試用品用起來'), '說法跟著新順序')
+
+// ── 推薦過沒動作：休息越來越久 ──
+ok(restDaysFor(1) === 3 && restDaysFor(2) === 7 && restDaysFor(3) === 14 && restDaysFor(5) === 14, '休息 3 → 7 → 14 天')
+const w = C('w1', { last_contact_date: '2026-11-01' })
+let h = nextHist({}, w, { tier: 5 }, '2026-11-01')
+ok(h.w1.n === 1, '第一次推薦：1')
+h = nextHist(h, w, { tier: 5 }, '2026-11-05')
+ok(h.w1.n === 1, '推薦那天有聊過（上次聯絡＝推薦那天）：算有動作，從 1 算')
+const w2 = C('w2', { last_contact_date: '2026-10-01' })
+h = nextHist({}, w2, { tier: 5 }, '2026-11-01'); h = nextHist(h, w2, { tier: 5 }, '2026-11-05'); h = nextHist(h, w2, { tier: 5 }, '2026-11-13')
+ok(h.w2.n === 3, '推薦三次都沒聊：3')
+ok(nextHist(h, w2, { tier: 5 }, '2026-11-13').w2.n === 3, '同一天重複算不會加')
+ok(!canPick(w2, { ...ctx0, rest: { w2: '2026-11-13' }, hist: h }, '2026-11-26') && canPick(w2, { ...ctx0, rest: { w2: '2026-11-13' }, hist: h }, '2026-11-28'), '第三次推薦後休息 14 天')
+ok(!canPick(w2, { ...ctx0, rest: { w2: '2026-11-13' }, hist: { w2: { n: 1 } } }, '2026-11-16') && canPick(w2, { ...ctx0, rest: { w2: '2026-11-13' }, hist: { w2: { n: 1 } } }, '2026-11-17'), '第一次推薦後休息 3 天')
+const w3 = C('w3', { last_contact_date: '2026-11-10' })
+ok(nextHist({ w3: { n: 2, last: '2026-11-08', met: null } }, w3, { tier: 4 }, T).w3.n === 1, '推薦後有記互動：重新從 1 算')
+// ── 見過面最多優先 3 次 ──
+const mctx = { ...ctx0, lastMeet: { mm: '2026-11-06' } }
+const mmC = C('mm', { last_contact_date: '2026-11-06' })
+ok(whyOf(mmC, { ...mctx, hist: { mm: { n: 2, last: '2026-11-10', met: '2026-11-06' } } }, T).tier === 1, '推薦 2 次：還是優先')
+ok(whyOf(mmC, { ...mctx, hist: { mm: { n: 3, last: '2026-11-10', met: '2026-11-06' } } }, T).tier !== 1, '推薦 3 次都沒約：回到一般排序')
+ok(whyOf(mmC, { ...mctx, hist: { mm: { n: 3, last: T, met: '2026-11-06' } } }, T).tier === 1, '第 3 次就是今天：今天照樣顯示')
+ok(whyOf(mmC, { ...mctx, lastMeet: { mm: '2026-11-12' }, hist: { mm: { n: 3, last: '2026-11-10', met: '2026-11-06' } } }, T).tier === 1, '又見了一次面：重新優先')
+ok(nextHist({}, mmC, whyOf(mmC, mctx, T), T).mm.met === '2026-11-06', '記下是哪次見面')
+// ── 這陣子先不約他 ──
+const sz = nextSnooze({ old: '2026-11-01' }, 'q', T)
+ok(sz.q === '2026-11-27' && !('old' in sz), '先不約他：14 天，清掉過期的')
+ok(!canPick(C('q'), { ...ctx0, snooze: sz }, '2026-11-26') && canPick(C('q'), { ...ctx0, snooze: sz }, '2026-11-27'), '14 天內不推薦，第 14 天回來')
+// ── 新的推薦理由 ──
+ok(birthdayIn('11-15', T) === 2 && birthdayIn('1990-11-13', T) === 0 && birthdayIn('01-02', '2026-12-30') === 3 && birthdayIn('', T) === null, '生日還有幾天（含跨年、含年份格式）')
+ok(whyOf(C('b1', { birthday: '11-18', egg_type: '生雞蛋' }), ctx0, T).tier === 3.2, '快生日：生雞蛋也推薦')
+ok(whyOf(C('b1', { birthday: '11-15' }), ctx0, T).text === '2 天後生日，約吃飯慶生', '生日說法')
+ok(whyOf(C('b2', { birthday: '11-25', last_contact_date: '2026-11-01' }), ctx0, T).tier === 5, '生日還很久：不算')
+ok(whyOf(C('a1', { asked_products: '益生菌、魚油' }), ctx0, T).text === '他問過「益生菌」，約他來取貨或試試看', '問過產品')
+ok(whyOf(C('a2', { pain_point: '睡不好' }), ctx0, T).text === '他提過「睡不好」的困擾，約他聊聊、試試產品', '寫了痛點')
+ok(whyOf(C('a1', { asked_products: '益生菌', last_contact_date: '2026-11-01' }), { ...ctx0, lastAsk: { a1: '2026-11-01' } }, T).tier !== 3.4, '30 天內邀過：不用問過產品這個理由')
+ok(whyOf(C('a1', { asked_products: '益生菌' }), { ...ctx0, lastAsk: { a1: '2026-10-01' } }, T).tier === 3.4, '邀過超過 30 天：可以再推')
+ok(whyOf(C('n1', { last_contact_date: '2026-10-20' }), { ...ctx0, lastNo: { n1: { date: '2026-10-20', reason: '最近比較忙' } } }, T).text === '上次說最近比較忙，過了一陣子，約個短一點的下午茶', '冷靜期過了：照原因換方式')
+ok(whyOf(C('n2', { last_contact_date: '2026-10-20' }), { ...ctx0, lastNo: { n2: { date: '2026-10-20', reason: '還沒興趣' } } }, T).text.includes('不談事業'), '還沒興趣：不談事業')
+ok(whyOf(C('n3', { last_contact_date: '2026-08-01' }), { ...ctx0, lastNo: { n3: { date: '2026-08-01', reason: '最近比較忙' } } }, T).tier === 5, '沒約成超過 60 天：不用這個理由')
+ok(whyOf(C('n4', { last_contact_date: '2026-10-20' }), { ...ctx0, lastNo: { n4: { date: '2026-10-20', reason: '之後再說' } }, lastPlan: { n4: '2026-10-25' } }, T).tier !== 3.6, '後來又約成了：不用這個理由')
+ok(whyOf(C('r1', { egg_type: '生雞蛋', last_contact_date: T }), { ...ctx0, talks14: { r1: 3 } }, T).tier === 4.5, '生雞蛋 14 天聊 3 次：推薦')
+ok(whyOf(C('r1', { egg_type: '生雞蛋', last_contact_date: T }), { ...ctx0, talks14: { r1: 2 } }, T) === null, '生雞蛋聊 2 次：還不推')
+const order = rankMeet([C('o5', { last_contact_date: '2026-10-01' }), C('o4', { last_contact_date: '2026-11-12' }), C('o45', { egg_type: '生雞蛋', last_contact_date: T }),
+  C('o36', { last_contact_date: '2026-10-20' }), C('o34', { asked_products: '魚油' }), C('o32', { birthday: '11-14' }), C('o3', {})],
+  { ...ctx0, sampleAt: { o3: '2026-11-08' }, lastNo: { o36: { date: '2026-10-20', reason: '之後再說' } }, talks14: { o45: 4 } }, T).map(c => c.id)
+ok(order.join() === 'o3,o32,o34,o36,o4,o45,o5', '新順序：試用品 → 生日 → 問過產品 → 冷靜期過了 → 聊得熱 → 生雞蛋聊很多 → 輪流 ' + order)
+ok(sayFor(3.2, T).includes('慶生') && sayFor(3.4, T, { asked: true, topic: '益生菌' }).includes('你上次問的益生菌') && sayFor(4.5, T).includes('喝杯咖啡'), '新理由的說法')
 console.log('t_meet PASS', P, 'FAIL', F)

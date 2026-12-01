@@ -27,7 +27,7 @@ import {
   ACCENT_YELLOW, ACCENT_YELLOW_SOFT, ACCENT_YELLOW_TEXT,
   ACCENT_GREEN, ACCENT_GREEN_SOFT, ACCENT_GREEN_TEXT,
   ACCENT_PINK, ACCENT_PINK_SOFT, ACCENT_PINK_TEXT,
-  DANGER, DANGER_SOFT, CARD_BG, PAGE_BG, SUBCARD_BG, RADIUS, ORANGE, ORANGE_TEXT, ORANGE_SOFT,
+  DANGER, DANGER_SOFT, CARD_BG, PAGE_BG, SUBCARD_BG, RADIUS, BORDER, ORANGE, ORANGE_TEXT, ORANGE_SOFT,
   getEggColor, getEggBg, avatarBg,
 } from './designTokens'
 import { resolveMode, resolveFavProducts, saveTagSetting, resolveWeeklyMeet, resolveEventWeeks, resolveWeeklyMet, resolvePlanAhead } from './dailyMode'
@@ -40,7 +40,8 @@ import { dayDotStatus, DotLegend, visibleDailyTasks } from './checkinStatus'
 import { MemoryJogSheet, fetchInviteCooldowns } from './beanJar'
 import { InviteSheet, fetchWaitingInvites, planOf } from './invite'
 import { pickInviteCandidates, pickInteractionContacts, syncDaily3 } from './followUp'
-import { pickMeet, sayFor, nextRest, SHOWN_TOOLS } from '../lib/meetPick'
+import { pickMeet, sayFor, nextRest, nextHist, nextSnooze, SHOWN_TOOLS, CHATTY_DAYS } from '../lib/meetPick'
+import { NO_HEAD } from './beanJar'
 import { lastBizPlans } from '../lib/jar'
 import { upcomingPlans, fmtPlanDate, AfterMeetSheet } from './meetingFlow'
 import StudyThemeCard from './StudyThemeCard'
@@ -66,8 +67,20 @@ function greetingByHour() {
 function today() { return toDateStr(new Date()) }
 
 let restChain = Promise.resolve()
-// 記住今天推薦了誰：沒去約的話，接下來 3 天先換別人（存在帳號設定，換手機也一樣）
-function MeetShown({ userId, contactId, rest, onSaved }) {
+// 帳號設定（tag_settings）一筆一筆改，連按時不會互相蓋掉
+function saveTs(userId, change) {
+  restChain = restChain.then(async () => {
+    const { data } = await supabase.from('users').select('tag_settings').eq('id', userId).single()
+    const cur = (data && data.tag_settings) || {}
+    const ts = { ...cur, ...change(cur) }
+    const { error } = await supabase.from('users').update({ tag_settings: ts }).eq('id', userId)
+    return error ? null : ts
+  }).catch(() => null)
+  return restChain
+}
+// 記住今天推薦了誰：沒去約的話，先換別人休息幾天；推薦幾次都沒動作，休息越來越久（存在帳號設定，換手機也一樣）
+function MeetShown({ userId, contact, rest, onSaved }) {
+  const contactId = contact && contact.id
   const shownToday = rest[contactId] === today()
   useEffect(() => {
     if (!userId || !contactId || shownToday) return
@@ -76,7 +89,7 @@ function MeetShown({ userId, contactId, rest, onSaved }) {
     restChain = restChain.then(async () => {
       const { data } = await supabase.from('users').select('tag_settings').eq('id', userId).single()
       const cur = (data && data.tag_settings) || {}
-      const ts = { ...cur, meet_rest: nextRest(cur.meet_rest, contactId, today()) }
+      const ts = { ...cur, meet_rest: nextRest(cur.meet_rest, contactId, today()), meet_hist: nextHist(cur.meet_hist, contact, contact.pickWhy, today()) }
       const { error } = await supabase.from('users').update({ tag_settings: ts }).eq('id', userId)
       if (!error && !gone) onSaved(ts)
     }).catch(() => {})
@@ -182,6 +195,8 @@ export default function Dashboard() {
   const [activeContacts, setActiveContacts] = useState([])
   const [customerContactIds, setCustomerContactIds] = useState(() => new Set())
   const [skipMeeting, setSkipMeeting] = useState([])
+  const [skipAsk, setSkipAsk] = useState(false) // 「換一位」問原因
+  const [meetMore, setMeetMore] = useState(false) // 今天已經邀約了，還想看推薦
   const [meetCtx, setMeetCtx] = useState(null) // 挑「1 個邀約」用：誰見過面、誰給過試用品、誰約成過
   const [weekPlanned, setWeekPlanned] = useState(0)
   const [events, setEvents] = useState([])
@@ -554,12 +569,16 @@ export default function Dashboard() {
     const t = today()
     const back = d => toDateStr(new Date(new Date(t + 'T00:00:00').getTime() - d * 86400000))
     const safe = async q => { try { const { data, error } = await q; return error ? [] : (data || []) } catch { return [] } }
-    const [meets, shown, meetups, plans, samples] = await Promise.all([
+    const [meets, shown, meetups, plans, samples, asks, talks] = await Promise.all([
       safe(supabase.from('contact_logs').select('contact_id,date,tool').eq('user_id', uid).eq('kind', 'meet').gte('date', back(30)).limit(1000)),
       safe(supabase.from('contact_logs').select('contact_id,date,tool,kind').eq('user_id', uid).in('tool', SHOWN_TOOLS).gte('date', back(30)).limit(1000)),
       safe(supabase.from('counter_logs').select('contact_id,date').eq('user_id', uid).eq('counter_key', 'meetup').eq('is_done', true).gte('date', back(30)).limit(1000)),
       safe(supabase.from('contact_logs').select('contact_id,date,note').eq('user_id', uid).eq('kind', 'meet_plan').gte('date', back(400)).order('date', { ascending: false }).limit(1000)),
       safe(supabase.from('sample_tracking').select('contact_id,share_date,result,followup_3_done').eq('user_id', uid).gte('share_date', back(21)).lte('share_date', back(3))),
+      // 最近邀過誰（問過產品的人 30 天內邀過就不推）、邀了沒約成的原因（冷靜期過了換方式再約）
+      safe(supabase.from('contact_logs').select('contact_id,date,kind,note').eq('user_id', uid).in('kind', ['meet_plan', 'invite_no', 'invite_wait']).gte('date', back(120)).limit(2000)),
+      // 生雞蛋最近聊了幾次（只讀是誰、哪天）
+      safe(supabase.from('contact_logs').select('contact_id,date,kind').eq('user_id', uid).gte('date', back(CHATTY_DAYS)).limit(3000)),
     ])
     const latest = (rows, key = 'date') => {
       const m = {}
@@ -576,8 +595,22 @@ export default function Dashboard() {
       const tool = SHOWN_TOOLS.includes(r.tool) ? r.tool : null
       if (!cur || r.date > cur.date || (r.date === cur.date && !cur.tool && tool)) lastMeet[r.contact_id] = { date: r.date, tool }
     })
+    const lastNo = {}
+    asks.filter(r => r.kind === 'invite_no').forEach(r => {
+      if (!r.contact_id || (lastNo[r.contact_id] && lastNo[r.contact_id].date >= r.date)) return
+      const first = String(r.note || '').split('　')[0]
+      lastNo[r.contact_id] = { date: r.date, reason: first.startsWith(NO_HEAD + '：') ? first.slice(NO_HEAD.length + 1) : '' }
+    })
+    const talkDays = {}
+    talks.filter(r => r.contact_id && !['meet_plan', 'invite_no', 'invite_wait'].includes(r.kind))
+      .forEach(r => { (talkDays[r.contact_id] = talkDays[r.contact_id] || new Set()).add(r.date) })
+    const talks14 = {}
+    Object.entries(talkDays).forEach(([k, v]) => { talks14[k] = v.size })
     return {
       lastMeet,
+      lastAsk: latest(asks),
+      lastNo,
+      talks14,
       lastPlan: latest(plans),
       lastBizPlan: lastBizPlans(plans),
       sampleAt: latest(samples.filter(s => !s.result && !s.followup_3_done), 'share_date'),
@@ -588,7 +621,7 @@ export default function Dashboard() {
   async function fetchFollowUps() {
     // 首選 10 跟名單同時查，不多等一次；欄位還沒建好時查詢會失敗，這裡安靜略過，首頁照常
     // 名單全部讀進來（以前只讀最久沒聯絡的 200 位，名單多的人最近聊過的反而被漏掉）
-    const CF = 'id,name,occupation,egg_type,need_level,action_type,relationship_stage,referral_stage,is_muted,last_interacted_at,created_at,source,next_plan,next_plan_date,need_tags,last_quote,interest_level,last_contact_date'
+    const CF = 'id,name,occupation,egg_type,need_level,action_type,relationship_stage,referral_stage,is_muted,last_interacted_at,created_at,source,next_plan,next_plan_date,need_tags,last_quote,interest_level,last_contact_date,birthday,asked_products,pain_point'
     const readContacts = async fields => {
       const out = []
       for (let from = 0; from < 20000; from += 1000) {
@@ -755,9 +788,23 @@ export default function Dashboard() {
   })()
   // 單純的顧客（沒有轉介紹進度）不被自動推薦；有轉介紹進度的才會進推薦
   const pickPool = activeContacts.filter(c => !(customerContactIds.has(c.id) && !c.referral_stage && !c.is_top10))
-  const meetRest = (profile && profile.tag_settings && profile.tag_settings.meet_rest) || {}
-  const meetingContact = meetCtx ? pickMeet(pickPool, { ...meetCtx, rest: meetRest }, today(), skipMeeting) : null
+  const meetTs = (profile && profile.tag_settings) || {}
+  const meetRest = meetTs.meet_rest || {}
+  const meetingContact = meetCtx ? pickMeet(pickPool, { ...meetCtx, rest: meetRest, hist: meetTs.meet_hist || {}, snooze: meetTs.meet_snooze || {} }, today(), skipMeeting) : null
+  // 「換一位」：先問原因
+  function skipBecause(why) {
+    const c = meetingContact
+    setSkipAsk(false)
+    if (!c) return
+    if (why === 'logged') { setInvite({ contact: c }); return }
+    setSkipMeeting(s => [...s, c.id])
+    if (why === 'snooze') saveTs(user.id, cur => ({ meet_snooze: nextSnooze(cur.meet_snooze, c.id, today()) }))
+      .then(ts => { if (ts) setProfile(p => ({ ...(p || {}), tag_settings: ts })) })
+  }
   const mode = resolveMode(profile?.tag_settings, profile?.created_at)
+  const meetDone = today312.planCount >= mode.meet
+  // 今天的邀約做到了：卡片收起推薦，按「看推薦」才打開
+  const showPick = !!meetingContact && (!meetDone || meetMore)
   const weeklyMeetTarget = resolveWeeklyMeet(profile?.tag_settings, mode)
   // 這週新增的名單（不含自動建立的顧客檔案），今天新增的另外標出來
   const addedDayById = new Map(weekAdded.map(c => [c.id, c.day]))
@@ -1154,7 +1201,7 @@ export default function Dashboard() {
             <div style={{ flex:1, minWidth:0 }}>
               <div style={{ fontSize:14,fontWeight:600,color:TEXT_MAIN }}>
                 <span style={{ display:'flex', justifyContent:'space-between', alignItems:'baseline', gap:'2px 8px', flexWrap:'wrap' }}>
-                  <span style={{ whiteSpace:'nowrap' }}>個邀約{meetingContact && <span onClick={() => navigate(`/contacts/${meetingContact.id}`)}
+                  <span style={{ whiteSpace:'nowrap' }}>個邀約{showPick && <span onClick={() => navigate(`/contacts/${meetingContact.id}`)}
                     style={{ fontWeight:500,marginLeft:8,color:PRIMARY,textDecoration:'underline',textUnderlineOffset:3,cursor:'pointer' }}>{meetingContact.name}</span>}</span>
                   {weeklyMeetTarget > 0
                     ? <span style={{ fontSize:13,fontWeight:600,whiteSpace:'nowrap',color: weekPlanned >= weeklyMeetTarget ? ACCENT_GREEN_TEXT : TEXT_SECONDARY }}>本週 定下 {weekPlanned}/{weeklyMeetTarget}</span>
@@ -1162,20 +1209,23 @@ export default function Dashboard() {
                 </span>
               </div>
               <div style={{ fontSize:12,color:TEXT_SECONDARY,lineHeight:1.5,marginTop:2 }}>
-                {meetingContact
+                {meetDone && !meetMore
+                  ? <>今天的邀約已經做到了，明天再推薦下一位。{meetingContact && <button onClick={() => setMeetMore(true)}
+                      style={{ display:'block', background:'none', border:'none', color:PRIMARY, fontSize:12, padding:'2px 0 0', cursor:'pointer' }}>還想再約一位？看推薦 ›</button>}</>
+                  : meetingContact
                   ? (mode.meet > 1 ? '其中 1 個由你主持。建議：' + meetingContact.name + '，' : '') + (meetingContact.is_top10 ? '首選 10：' : '') + meetingContact.pickWhy.text
                   : '今天沒有適合約的人，先把 ' + mode.talk + ' 位互動做完，聊出下一位'}
               </div>
-              {meetingContact && (
-                <div style={{ fontSize:12,color:TEXT_SECONDARY,lineHeight:1.5,marginTop:2 }}>可以這樣問：{sayFor(meetingContact.pickWhy.tier, today())}</div>
+              {showPick && (
+                <div style={{ fontSize:12,color:TEXT_SECONDARY,lineHeight:1.5,marginTop:2 }}>可以這樣問：{sayFor(meetingContact.pickWhy.tier, today(), meetingContact.pickWhy)}</div>
               )}
-              {meetingContact && favProducts.length > 0 && (
+              {showPick && favProducts.length > 0 && (
                 <div style={{ fontSize:12,color:TEXT_SECONDARY,marginTop:2 }}>
                   可以聊：你自己用{favProducts[0].name}{favProducts[0].note ? '，' + favProducts[0].note : ''}
                 </div>
               )}
-              {meetingContact && <MeetingKeyNote contactId={meetingContact.id} color={ORANGE_TEXT} />}
-              {meetingContact && meetingContact.last_quote && (
+              {showPick && <MeetingKeyNote contactId={meetingContact.id} color={ORANGE_TEXT} />}
+              {showPick && meetingContact.last_quote && (
                 <div style={{ fontSize:12,color:TEXT_MUTED,marginTop:2,fontStyle:'italic',whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis' }}>上次對方說：「{meetingContact.last_quote}」</div>
               )}
               {weeklyMeetTarget > 0 && (
@@ -1203,16 +1253,32 @@ export default function Dashboard() {
                   </span>
                 </div>
               )}
-              {meetingContact && (
+              {showPick && !skipAsk && (
                 <div style={{ display:'flex', alignItems:'center', gap:8, flexWrap:'wrap', paddingTop:6 }}>
-                  <button onClick={()=>setSkipMeeting(s => [...s, meetingContact.id])}
+                  <button onClick={()=>setSkipAsk(true)}
                     style={{ display:'block', background:'none', border:'none', color:TEXT_SECONDARY, fontSize:12, padding:0, cursor:'pointer' }}>
                     換一位
                   </button>
-                  <span style={{ fontSize:11, color:TEXT_MUTED }}>推薦過沒約的人，休息 3 天再出現</span>
-                  <MeetShown userId={user.id} contactId={meetingContact.id} rest={meetRest}
-                    onSaved={ts => setProfile(p => ({ ...(p||{}), tag_settings: ts }))} />
+                  <span style={{ fontSize:11, color:TEXT_MUTED }}>推薦過沒去約的人，會先休息幾天再出現</span>
                 </div>
+              )}
+              {showPick && skipAsk && (
+                <div role="group" aria-label="為什麼換一位" style={{ marginTop:8, padding:'10px 12px', background:SUBCARD_BG, borderRadius:RADIUS.md }}>
+                  <div style={{ fontSize:12, fontWeight:600, color:TEXT_MAIN, marginBottom:8 }}>為什麼想換掉{meetingContact.name}？</div>
+                  <div style={{ display:'flex', flexDirection:'column', gap:6 }}>
+                    {[['logged', '已經約了或邀過，忘了記'], ['snooze', '這陣子先不約他（14 天後再推薦）'], ['today', '只是今天想換一位']].map(([k, label]) => (
+                      <button key={k} onClick={() => skipBecause(k)}
+                        style={{ textAlign:'left', background:'var(--card)', border:`1px solid ${BORDER}`, borderRadius:RADIUS.sm, padding:'8px 10px', fontSize:13, color:TEXT_MAIN, cursor:'pointer' }}>
+                        {label}
+                      </button>
+                    ))}
+                    <button onClick={() => setSkipAsk(false)} style={{ alignSelf:'flex-start', background:'none', border:'none', color:TEXT_MUTED, fontSize:12, padding:'2px 0', cursor:'pointer' }}>先不換</button>
+                  </div>
+                </div>
+              )}
+              {showPick && (
+                <MeetShown userId={user.id} contact={meetingContact} rest={meetRest}
+                  onSaved={ts => setProfile(p => ({ ...(p||{}), tag_settings: ts }))} />
               )}
               {nearEvents.map(ev => {
                 const invited = activeContacts.filter(c => isInvitedTo(c, ev, futureMeets))
@@ -1252,7 +1318,7 @@ export default function Dashboard() {
             </div>
             {/* 沒有推薦的人也能記：邀了別人，一樣算今天的 1 */}
             <div style={{ flexShrink:0 }}>
-              <SoftBtn solid color={ORANGE} onClick={()=> setInvite({ contact: meetingContact || null })}>記一次邀約</SoftBtn>
+              <SoftBtn solid color={ORANGE} onClick={()=> setInvite({ contact: showPick ? meetingContact : null })}>記一次邀約</SoftBtn>
             </div>
           </div>
 

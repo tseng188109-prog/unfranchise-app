@@ -8,6 +8,8 @@ const sheet = p => p.locator('div[style*="max-width: 520px"]').last()
   const T = await p.evaluate(()=>window.__T), Y = await p.evaluate(()=>window.__add(-1)), EV = await p.evaluate(()=>window.__add(10))
 
   console.log('--- 1. 首頁推薦的人：補記昨天、沒約成')
+  // 今天已經邀約過：推薦先收起來，打開才看得到推薦的人
+  { const more = p.getByRole('button',{name:'還想再約一位？看推薦 ›'}); if (await more.count()) { await more.first().evaluate(x=>x.click()); await p.waitForTimeout(400) } }
   await p.getByRole('button',{name:'記一次邀約'}).first().click(); await p.waitForTimeout(500)
   let s = sheet(p); let st = await s.textContent()
   console.log('視窗:', st.includes('記一次邀約'), ' 邀誰=陳泓宇:', st.includes('陳泓宇'), ' 有近期活動:', st.includes('家庭事業說明會'))
@@ -57,6 +59,8 @@ const sheet = p => p.locator('div[style*="max-width: 520px"]').last()
   await p.locator('input[placeholder="搜尋姓名…"]').fill('王'); await p.getByRole('button',{name:'王怡茜',exact:true}).last().click(); await p.waitForTimeout(500)
   s = sheet(p); await s.getByRole('button',{name:/^昨天/}).click(); await s.getByRole('button',{name:'見面聊聊'}).click(); await s.getByRole('button',{name:'約成了'}).click()
   await s.getByRole('button',{name:'選日期'}).last().click(); await p.waitForTimeout(300)
+  // 月初的時候昨天是上個月：先翻到上個月
+  if (Y.slice(0,7) !== T.slice(0,7)) { await p.getByRole('button',{name:'上個月'}).last().click(); await p.waitForTimeout(200) }
   await p.getByRole('button',{name:String(Number(Y.slice(8,10))),exact:true}).last().click(); await p.waitForTimeout(300)
   st = await sheet(p).textContent(); console.log('提示已經過了:', st.includes('這天已經過了'))
   await sheet(p).getByRole('button',{name:'記下來'}).click(); await p.waitForTimeout(800)

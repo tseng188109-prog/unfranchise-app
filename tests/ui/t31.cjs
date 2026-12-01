@@ -2,11 +2,15 @@ const { chromium, devices } = require('playwright')
 let fail = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fail = 1 }
 ;(async () => {
   const b = await chromium.launch(); const errs = []
-  async function open(path, prep, ctx = { ...devices['iPhone 14'] }) {
+  async function open(path, prep, ctx = { ...devices['iPhone 14'] }, expand = true) {
     const c = await b.newContext(ctx); const p = await c.newPage(); p.on('pageerror', e => errs.push(e.message + ' @ ' + path + ' ' + (e.stack||'').split('\n')[1]))
     await p.goto('http://127.0.0.1:8766/?seen=1'); await p.waitForTimeout(300)
     if (prep) await p.evaluate(prep)
-    await p.evaluate(x => window.__nav(x), path); await p.waitForTimeout(2200); return p
+    await p.evaluate(x => window.__nav(x), path); await p.waitForTimeout(2200)
+    // 測試資料裡今天已經有一筆約成：「1 個邀約」先收起來，要看推薦就打開
+    const more = p.getByRole('button', { name: '還想再約一位？看推薦 ›' })
+    if (expand && await more.count()) { await more.first().evaluate(x => x.click()); await p.waitForTimeout(600) }
+    return p
   }
   const card = async p => { const t = await p.evaluate(() => document.body.innerText); const i = t.indexOf('個邀約'); return t.slice(i).split('\n').slice(0, 4).join('\n') }
   const rest = p => p.evaluate(() => JSON.stringify(window.__db.users[0].tag_settings.meet_rest || {}))
@@ -21,7 +25,7 @@ let fail = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); i
   ok(await p.evaluate(() => window.__db.users[0].tag_settings.daily_mode === 'std'), '沒蓋掉其他設定')
   await p.screenshot({ path: __dirname + '/shots/m1_home.png', fullPage: false })
   // 換一位 → 換到不同來源
-  await p.getByRole('button', { name: '換一位' }).click(); await p.waitForTimeout(800)
+  await p.getByRole('button', { name: '換一位' }).click(); await p.getByRole('button', { name: '只是今天想換一位' }).click(); await p.waitForTimeout(800)
   t = await card(p)
   ok(!t.includes('陳泓宇') && !t.includes('他自己說想了解'), '換一位換到別類：' + t.split('\n').slice(0, 3).join('/'))
   const r2 = await rest(p); ok(r2.includes('"w1"') && (r2.match(/2026/g) || []).length === 2, '兩位都記住了 ' + r2)
@@ -48,7 +52,7 @@ let fail = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); i
   // 記互動時選了一對一會談 → 算聽過說明；邀約紀錄就算有工具也不算
   p = await open('/lhome', () => { const d = window.__db; d.contacts.push({ id:'q2', user_id:'u', name:'吳大明', egg_type:'茶葉蛋', is_archived:false, source:null, created_at:'2026-01-01T00:00:00Z', last_contact_date: window.__add(-40) }, { id:'q3', user_id:'u', name:'鄭小芬', egg_type:'荷包蛋', is_archived:false, source:null, created_at:'2026-01-01T00:00:00Z', last_contact_date: window.__add(-20) }); window.__db.contact_logs.push({ id: 'tx', user_id: 'u', contact_id: 'q2', date: window.__add(-3), kind: null, tool: '一對一會談', note: '講了計劃' }, { id: 'ty', user_id: 'u', contact_id: 'q3', date: window.__add(-1), kind: 'invite_wait', tool: '一對一會談', note: '邀了' }) })
   t = await card(p); ok(t.includes('吳大明') && /\d+\/\d+ 一對一會談後，還沒約下一次/.test(t), '一對一會談後還沒約 → 最前：' + t.split('\n').slice(0, 3).join('/'))
-  await p.getByRole('button', { name: '換一位' }).click(); await p.waitForTimeout(800)
+  await p.getByRole('button', { name: '換一位' }).click(); await p.getByRole('button', { name: '只是今天想換一位' }).click(); await p.waitForTimeout(800)
   t = await card(p); ok(t.includes('陳泓宇') && t.includes('他自己說想了解'), '換一位 → 核桃（第二類）：' + t.split('\n').slice(0, 3).join('/'))
   await p.context().close()
   p = await open('/lhome', () => { const d = window.__db; d.contacts.push({ id:'q3', user_id:'u', name:'鄭小芬', egg_type:'荷包蛋', is_archived:false, source:null, created_at:'2026-01-01T00:00:00Z', last_contact_date: window.__add(-20) }); d.contact_logs.push({ id: 'ty', user_id: 'u', contact_id: 'q3', date: window.__add(-1), kind: 'invite_wait', tool: '一對一會談', note: '邀了' }) })

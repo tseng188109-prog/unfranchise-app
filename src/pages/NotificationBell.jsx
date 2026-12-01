@@ -4,7 +4,7 @@ import { supabase } from '../supabase'
 import { useNavigate } from 'react-router-dom'
 import {
   IconBell, IconCake, IconCalendarEvent, IconFlask, IconUserPlus,
-  IconChartBar, IconChevronRight, IconX,
+  IconChartBar, IconChevronRight, IconX, IconMessageCircle,
 } from '@tabler/icons-react'
 import {
   TEXT_MAIN, TEXT_MUTED, TEXT_SECONDARY, BORDER, RADIUS,
@@ -15,7 +15,9 @@ import {
 import { Avatar } from './avatar'
 import { myCheers, loadBuddyRows, namesOf, buddyRpc } from './teamData'
 
-// 鈴鐺只放「首頁沒有處理」的事：隊友給你的打氣、搭檔邀請、生日、約好的見面、試用品跟進、新夥伴、業績進度。
+// 鈴鐺只放「首頁沒有處理」的事：隊友給你的打氣、搭檔邀請、生日、約好的見面、該聯絡的人、試用品跟進、新夥伴、業績進度。
+// 「約好的碰面」看真的約會（contacts.next_plan_date／next_plan）；「該聯絡了」看 App 依行動類型推算的下次聯絡日（next_contact_date），
+// 兩個是不同的事，不能混在一起（以前把下次聯絡日寫成「約好的碰面」，沒約的人也跑出來）。
 // 久未互動 → 首頁「今天的 3-1-2」；回購、久沒消費 → 首頁「老顧客，問問用得好不好」。
 const BV_GOAL = 1500
 const IBV_GOAL = 300
@@ -48,6 +50,7 @@ function birthdayDays(mmdd) {
   return b !== null && !Number.isNaN(b) ? b : null
 }
 function daysAgoStr(n) { return toDateStr(new Date(Date.now() - n * 86400000)) }
+function daysAheadStr(n) { return toDateStr(new Date(Date.now() + n * 86400000)) }
 function whenText(n) { return n === 0 ? '今天' : n === 1 ? '明天' : `${n} 天後` }
 
 const TONES = {
@@ -101,7 +104,7 @@ export default function NotificationBell({ userId }) {
   async function fetchSoon() {
     const items = []
     const [{ data: contacts }, { data: customers }] = await Promise.all([
-      supabase.from('contacts').select('id,name,birthday,next_contact_date')
+      supabase.from('contacts').select('id,name,birthday,next_plan,next_plan_date')
         .eq('user_id', userId).eq('is_archived', false),
       supabase.from('customers').select('id,name,birthday').eq('user_id', userId),
     ])
@@ -111,10 +114,11 @@ export default function NotificationBell({ userId }) {
         items.push({ key: 'cb' + c.id, days: nb, Icon: IconCake, tone: 'pink',
           title: `${c.name} 生日`, sub: `${whenText(nb)}・互動名單`, path: `/contacts/${c.id}` })
       }
-      const nc = daysUntil(c.next_contact_date)
-      if (nc !== null && nc >= 0 && nc <= 2) {
-        items.push({ key: 'cn' + c.id, days: nc, Icon: IconCalendarEvent, tone: 'orange',
-          title: `${c.name} 約好的碰面`, sub: `${whenText(nc)}・互動名單`, path: `/contacts/${c.id}` })
+      const np = daysUntil(c.next_plan_date)
+      if (np !== null && np >= 0 && np <= 2) {
+        const what = String(c.next_plan || '').trim()
+        items.push({ key: 'cn' + c.id, days: np, Icon: IconCalendarEvent, tone: 'orange',
+          title: `${c.name} 約好的碰面`, sub: `${whenText(np)}${what ? ' ' + what : ''}・互動名單`, path: `/contacts/${c.id}` })
       }
     })
     ;(customers || []).forEach(c => {
@@ -127,9 +131,22 @@ export default function NotificationBell({ userId }) {
     return items.sort((a, b) => a.days - b.days)
   }
 
-  // 要跟進：試用品、新夥伴、業績進度
+  // 要跟進：該聯絡的人、試用品、新夥伴、業績進度
   async function fetchFollow() {
     const items = []
+
+    // 該聯絡了：App 依行動類型推算的下次聯絡日，今天到 2 天內；已經約好見面的人不重複提醒
+    const t = today()
+    const { data: due } = await supabase.from('contacts')
+      .select('id,name,next_contact_date,next_plan_date,last_contact_date')
+      .eq('user_id', userId).eq('is_archived', false).gte('next_contact_date', t).lte('next_contact_date', daysAheadStr(2))
+    ;(due || []).forEach(c => {
+      if (c.next_plan_date && c.next_plan_date >= t) return
+      const n = daysUntil(c.next_contact_date)
+      const last = c.last_contact_date ? `上次聯絡 ${Number(c.last_contact_date.slice(5, 7))}/${Number(c.last_contact_date.slice(8, 10))}` : '還沒記過互動'
+      items.push({ key: 'due' + c.id, order: -100 + n, Icon: IconMessageCircle, tone: 'blue',
+        title: `${c.name} 該聯絡了`, sub: `${whenText(n)}・${last}`, path: `/contacts/${c.id}` })
+    })
 
     const { data: samples } = await supabase.from('sample_tracking')
       .select('id,product_name,share_date,contacts(name),customers(name)')

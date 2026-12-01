@@ -26,7 +26,7 @@ group 16 8765 -- t27 t33 t34 t35
 group 16 8765 --prod -- t34b
 group 18 8765 -- t28 t43
 group 19 8765 -- t29
-group 20 8766 -- t30 t31 t32 t48
+group 20 8766 -- t30 t31 t32 t48 t52
 group 21 8767 -- t36 t37 t38 t41 t44 t49
 group 22 8769 -- t40
 group 23 8770 -- t42 t51

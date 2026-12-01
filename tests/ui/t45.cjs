@@ -5,6 +5,8 @@ let fail = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); i
   const b = await chromium.launch(); const errs = []
   for (const [tag, ctx, wrap] of [['電腦', { viewport: { width: 1440, height: 800 } }, '.tx-desktop-wrap'], ['手機', { ...devices['iPhone 14'] }, '.tx-mobile-header']]) {
     const c = await b.newContext(ctx); const p = await c.newPage(); p.on('pageerror', e => errs.push(e.message))
+    // 這組測試看「這個月」已經發生的事，月初幾天這個月還沒有過去的日子；把時間固定在月中再測（時間照常往前走）
+    await p.clock.install({ time: new Date('2026-11-25T12:00:00+08:00') })
     await p.goto('http://127.0.0.1:8771/'); await p.waitForTimeout(300)
     await p.evaluate(() => window.__nav('/transactions')); await p.waitForTimeout(2000)
     const text = () => p.evaluate(() => document.body.innerText)

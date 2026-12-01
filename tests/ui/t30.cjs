@@ -55,6 +55,8 @@ let fail = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); i
 
   // 4. 首頁「記一次邀約」陳泓宇 → 約成了
   await p.evaluate(() => window.__nav('/lhome')); await p.waitForTimeout(1200)
+  // 今天已經邀約過：推薦先收起來，打開才會帶入推薦的人
+  { const more = p.getByRole('button', { name: '還想再約一位？看推薦 ›' }); if (await more.count()) { await more.first().evaluate(x => x.click()); await p.waitForTimeout(400) } }
   await p.getByRole('button', { name: '記一次邀約' }).first().click(); await p.waitForTimeout(500)
   await p.getByRole('button', { name: '約成了', exact: true }).last().click(); await p.waitForTimeout(200)
   await p.getByRole('button', { name: '選日期', exact: true }).last().click(); await p.waitForTimeout(300)
