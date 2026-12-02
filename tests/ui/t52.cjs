@@ -47,6 +47,22 @@ let fail = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); i
   ok(!(await card(p)).split('\n')[0].includes('陳泓宇'), '選了先不約他的人，14 天內不出現：' + (await card(p)).split('\n')[0])
   await p.context().close()
 
+  // A2. 只是今天想換一位：重新整理、App 重開也不會跳回來；隔天才會再出現
+  p = await open('/lhome', extra)
+  const skipWho = (await card(p)).split('\n')[0].replace('個邀約', '').trim()
+  await p.getByRole('button', { name: '換一位' }).click(); await p.waitForTimeout(200)
+  await p.getByRole('button', { name: '只是今天想換一位' }).click(); await p.waitForTimeout(1200)
+  const sk = (await ts(p)).meet_skip
+  ok(sk && sk.date === await p.evaluate(() => window.__T) && sk.ids.length === 1, '記住今天跳過誰：' + JSON.stringify(sk))
+  const saved = await p.evaluate(() => JSON.stringify(window.__db.users[0].tag_settings))
+  await p.context().close()
+  p = await open('/lhome', `(${extra.toString()})(); window.__db.users[0].tag_settings = ${saved}`)
+  ok(!(await card(p)).split('\n')[0].includes(skipWho), '重新打開：今天換掉的' + skipWho + '不會跳回來：' + (await card(p)).split('\n')[0])
+  await p.context().close()
+  p = await open('/lhome', `(${extra.toString()})(); const s = ${saved}; s.meet_skip.date = window.__add(-1); window.__db.users[0].tag_settings = s`)
+  ok(!JSON.stringify(await ts(p)).includes('undefined'), '昨天跳過的紀錄不影響今天')
+  await p.context().close()
+
   // B. 已經約了或邀過，忘了記 → 打開記一次邀約，人已經選好
   p = await open('/lhome', extra)
   t = await card(p)

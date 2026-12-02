@@ -790,7 +790,10 @@ export default function Dashboard() {
   const pickPool = activeContacts.filter(c => !(customerContactIds.has(c.id) && !c.referral_stage && !c.is_top10))
   const meetTs = (profile && profile.tag_settings) || {}
   const meetRest = meetTs.meet_rest || {}
-  const meetingContact = meetCtx ? pickMeet(pickPool, { ...meetCtx, rest: meetRest, hist: meetTs.meet_hist || {}, snooze: meetTs.meet_snooze || {} }, today(), skipMeeting) : null
+  // 今天按「換一位」跳過的人：存在帳號設定，重新整理、App 重開、換手機都不會跳回來（隔天自動清掉）
+  const skipSaved = meetTs.meet_skip && meetTs.meet_skip.date === today() ? (meetTs.meet_skip.ids || []) : []
+  const skipToday = [...new Set([...skipSaved, ...skipMeeting])]
+  const meetingContact = meetCtx ? pickMeet(pickPool, { ...meetCtx, rest: meetRest, hist: meetTs.meet_hist || {}, snooze: meetTs.meet_snooze || {} }, today(), skipToday) : null
   // 「換一位」：先問原因
   function skipBecause(why) {
     const c = meetingContact
@@ -798,8 +801,13 @@ export default function Dashboard() {
     if (!c) return
     if (why === 'logged') { setInvite({ contact: c }); return }
     setSkipMeeting(s => [...s, c.id])
-    if (why === 'snooze') saveTs(user.id, cur => ({ meet_snooze: nextSnooze(cur.meet_snooze, c.id, today()) }))
-      .then(ts => { if (ts) setProfile(p => ({ ...(p || {}), tag_settings: ts })) })
+    const t = today()
+    saveTs(user.id, cur => {
+      const prev = cur.meet_skip && cur.meet_skip.date === t ? (cur.meet_skip.ids || []) : []
+      const out = { meet_skip: { date: t, ids: [...new Set([...prev, c.id])] } }
+      if (why === 'snooze') out.meet_snooze = nextSnooze(cur.meet_snooze, c.id, t)
+      return out
+    }).then(ts => { if (ts) setProfile(p => ({ ...(p || {}), tag_settings: ts })) })
   }
   const mode = resolveMode(profile?.tag_settings, profile?.created_at)
   const meetDone = today312.planCount >= mode.meet
