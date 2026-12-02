@@ -70,4 +70,4 @@ function q(name) {
   return o
 }
 window.__ops = []
-export const supabase = { from: q, auth: { getUser: () => Promise.resolve({ data: { user: { id: 'u' } } }) }, rpc: () => Promise.resolve({ data: null, error: null }) }
+export const supabase = { from: q, auth: { getUser: () => Promise.resolve({ data: { user: { id: 'u' } } }) }, rpc: (name, args) => Promise.resolve({ data: (typeof window !== 'undefined' && window.__rpc && window.__rpc[name]) ? window.__rpc[name](args) : null, error: null }) }

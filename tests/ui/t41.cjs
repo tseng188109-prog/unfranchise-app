@@ -19,7 +19,8 @@ let fail = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); i
     ok(th.x === ck.x && th.y > st.b - 1 && th.y - st.b < 90, w + '：共學主題接在進度下面')
     ok(todo.w > ck.w * 1.3, w + '：左欄比右欄寬')
     const care2 = await box(p, '.area-care')
-    ok(Math.abs(th.b - care2.b) < 450, w + '：左右兩欄長度差不多（差 ' + Math.round(th.b - care2.b) + '）')
+    // 1024 寬左欄最窄，「1 個邀約」三個選擇會多佔一點高度（deliver-88）
+    ok(Math.abs(th.b - care2.b) < (w === 1024 ? 520 : 450), w + '：左右兩欄長度差不多（差 ' + Math.round(th.b - care2.b) + '）')
     const care = await p.evaluate(() => [...document.querySelectorAll('.care-card')].map(e => e.getBoundingClientRect().width))
     ok(care.length > 0 && care.every(x => x <= todo.w + 1), w + '：老顧客卡片不會超出左欄')
     await p.context().close()

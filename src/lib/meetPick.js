@@ -15,6 +15,7 @@
 // 見過面還沒約下一次的人，最多優先推薦 3 次；再記一次互動才會重新優先。
 // 「換一位」選「這陣子先不約他」：14 天不推薦（tag_settings.meet_snooze）。
 import { walnutOf } from './jar.js'
+import { groupOfPlan } from './inviteActions.js'
 import { daysBetween, md, twDayOf, addDays, dowOf } from './rhythm.js'
 
 export const REST_DAYS = 3
@@ -90,7 +91,7 @@ export function whyOf(c, ctx, today) {
     const text = met === today
       ? (tool ? `今天${tool}完，趁還記得約下一次` : '今天才見過，趁還記得約下一次')
       : (tool ? `${md(met)} ${tool}後，還沒約下一次` : `${md(met)} 見過，還沒約下一次`)
-    return { tier: 1, text, met }
+    return { tier: 1, text, met, tool }
   }
   // 核桃只看「答應聽說明」的約成（ctx.lastBizPlan）；約吃飯不算
   const w = walnutOf(c, (ctx.lastBizPlan || {})[c.id] || null, today)
@@ -212,4 +213,73 @@ export function nextSnooze(snooze, id, today) {
   Object.entries(snooze || {}).forEach(([k, d]) => { if (d && d > today) out[k] = d })
   out[id] = addDays(today, SNOOZE_DAYS)
   return out
+}
+
+// ---- 一次給三個不同難度的選擇：輕鬆、一般、事業 ----
+//   事業：核桃、聽過說明（一對一、二對一、三方通話、說明會）後還沒約下一次
+//   一般：見過面還沒約下一次、試用品該問感受、問過產品、沒約成冷靜期過了、最近聊得熱
+//   輕鬆：快生日、生雞蛋最近聊很多、比較熟的人輪流
+export const LEVELS = [
+  { key: 'easy', label: '輕鬆' },
+  { key: 'mid', label: '一般' },
+  { key: 'biz', label: '事業' },
+]
+export function levelOf(why) {
+  if (!why) return null
+  const t = why.tier
+  if (t === 2 || (t === 1 && why.tool)) return 'biz'
+  if (t === 1 || t === 3 || t === 3.4 || t === 3.6 || t === 4) return 'mid'
+  return 'easy'
+}
+// 每一級挑一位（換一位跳過的人不算）；名單裡大家都在休息時，不管休息還是給
+export function pickMeet3(contacts, ctx, today, skipIds = []) {
+  let all = rankMeet(contacts, ctx, today)
+  if (!all.some(c => !skipIds.includes(c.id))) all = rankMeet(contacts, { ...ctx, rest: {} }, today)
+  const left = all.filter(c => !skipIds.includes(c.id))
+  return LEVELS.map(l => {
+    const c = left.find(x => levelOf(x.pickWhy) === l.key)
+    return c ? { level: l.key, label: l.label, contact: c } : null
+  }).filter(Boolean)
+}
+// 名單裡能推薦的人（不管休息）有幾位：少於 5 位就幫他擴大名單
+export const FEW_PICKS = 5
+export function pickableCount(contacts, ctx, today) {
+  return rankMeet(contacts, { ...ctx, rest: {}, hist: {} }, today).length
+}
+
+// 走到哪一步：認識 → 變熟 → 見面 → 試用 → 評估事業 → 跟進
+export const STAGES = ['認識', '變熟', '見面', '試用', '評估事業', '跟進']
+// 回傳現在這一步的位置（之前的都算走過，下一步是 now + 1）
+export function stageOf(c, why) {
+  const t = why && why.tier
+  if (t === 2) return 4
+  if (t === 1) return why.tool ? 5 : 2
+  if (t === 3 || t === 3.4) return 3
+  if (c && c.egg_type === '生雞蛋') return 1
+  return 2
+}
+
+// 你常約成這種：最近 90 天約成的邀約，照「邀了什麼」分（輕鬆→輕鬆、產品→一般、事業→事業），
+// 至少 3 次、而且比其他種多，才標出來
+const GROUP_TO_LEVEL = { easy: 'easy', product: 'mid', biz: 'biz' }
+export const OFTEN_DAYS = 90
+export const OFTEN_MIN = 3
+export function oftenLevel(planLogs, today) {
+  const n = { easy: 0, mid: 0, biz: 0 }
+  ;(planLogs || []).forEach(p => {
+    if (!p || !p.date || daysBetween(p.date, today) > OFTEN_DAYS || p.date > today) return
+    const lv = GROUP_TO_LEVEL[groupOfPlan(p.note)]
+    if (lv) n[lv]++
+  })
+  const sorted = Object.entries(n).sort((a, b) => b[1] - a[1])
+  return sorted[0][1] >= OFTEN_MIN && sorted[0][1] > sorted[1][1] ? sorted[0][0] : null
+}
+// 首頁「可以這樣問」用哪個動作的說法（自己改過說法就用自己的）
+export function actionOfTier(why) {
+  const t = why && why.tier
+  if (t === 2) return '一對一會談'
+  if (t === 3.2) return '慶生'
+  if (t === 3.4 && why.asked) return '體驗產品'
+  if (t === 4 || t === 4.5 || t === 5) return '約聚餐'
+  return null
 }

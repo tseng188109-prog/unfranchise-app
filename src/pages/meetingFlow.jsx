@@ -2,6 +2,8 @@
 // 原則：必填只有「對方有興趣嗎」，其他都選填；標籤清單可改名／隱藏／自己新增。
 import { useState, useEffect } from 'react'
 import { DateField } from './pickers'
+import { Chip, ActionPicker } from './actionPicker'
+import { ALL_ACTIONS } from '../lib/inviteActions'
 import { supabase } from '../supabase'
 import { syncDaily3 } from './followUp'
 import { recordMetNow, scheduleMeeting } from './meetings'
@@ -38,7 +40,8 @@ export const INTEREST_LEVELS = [
   { key: 'unknown', label: '看不出來', dot: '#77726A', desc: '對方說得不多', tip: '下次多問、多聽，別急著介紹', plans: ['約聚餐', '一對一會談'] },
 ]
 export const ABOUT_OPTIONS = ['產品', '生意機會', '還不確定']
-export const ALL_PLANS = ['體驗產品', '逛網站', '一對一會談', '二對一會談', '三方通話', '線上影片', '家庭事業說明會', '事業說明會', '約聚餐']
+// 先寫好的動作都在 lib/inviteActions.js（輕鬆、產品、事業三排）
+export const ALL_PLANS = ALL_ACTIONS.filter(a => a !== '見面聊聊')
 
 // ---- 預設標籤 ----
 export const DEFAULT_NEEDS = ['睡眠精神', '省錢', '身體狀況', '皮膚保養', '家人照顧', '額外收入', '時間自由', '想轉變', '有能力沒舞台', '想學習成長', '孩子教養', '人脈社群']
@@ -130,19 +133,7 @@ export function useTagLists(userId) {
 }
 
 // ---- 小元件 ----
-export function Chip({ on, onClick, children, dashed, tone }) {
-  const green = tone === 'green'
-  return (
-    <button type="button" onClick={onClick}
-      style={{ border: `1px ${dashed ? 'dashed' : 'solid'} ${on ? (green ? ACCENT_GREEN_TEXT : PRIMARY) : 'var(--border2)'}`,
-        background: on ? (green ? ACCENT_GREEN_SOFT : PRIMARY_SOFT) : 'transparent',
-        color: on ? (green ? ACCENT_GREEN_TEXT : PRIMARY) : (dashed ? TEXT_MUTED : TEXT_MAIN),
-        borderRadius: RADIUS.pill, padding: '5px 12px', fontSize: 12, fontWeight: 500, cursor: 'pointer',
-        margin: '0 6px 6px 0' }}>
-      {children}
-    </button>
-  )
-}
+export { Chip }
 
 function TagPicker({ title, items, picked, setPicked, onAdd, tone }) {
   const [showAll, setShowAll] = useState(false)
@@ -198,7 +189,6 @@ export function AfterMeetSheet({ contact, userId, logId, initialDate, onClose, o
 
   const lv = INTEREST_LEVELS.find(x => x.key === level)
   const suggested = lv ? lv.plans : []
-  const planChips = suggested.concat(ALL_PLANS.filter(p => !suggested.includes(p)))
 
   async function handleSave() {
     if (!lv) { setErr('先選一個：對方有興趣嗎'); return }
@@ -326,15 +316,7 @@ export function AfterMeetSheet({ contact, userId, logId, initialDate, onClose, o
           <div style={{ fontSize: 11, color: TEXT_MUTED, marginBottom: 8, lineHeight: 1.5 }}>
             約的時候給對方兩個時間選，並說明大概一小時。
           </div>
-          <div style={{ display: 'flex', flexWrap: 'wrap' }}>
-            {planChips.map(p => (
-              <Chip key={p} tone={suggested.includes(p) ? 'green' : undefined} on={plan === p} onClick={() => setPlan(plan === p ? '' : p)}>
-                {p}{suggested.includes(p) && plan !== p ? ' · 建議' : ''}
-              </Chip>
-            ))}
-          </div>
-          <input value={plan} onChange={e => setPlan(e.target.value)} placeholder="或自己寫"
-            style={{ width: '100%', boxSizing: 'border-box', padding: '8px 10px', borderRadius: RADIUS.sm, border: `1px solid ${BORDER}`, fontSize: 13, outline: 'none', marginTop: 4 }} />
+          <ActionPicker value={plan} onChange={setPlan} suggested={suggested} />
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 10 }}>
             <span style={{ fontSize: 12, color: TEXT_SECONDARY }}>哪天</span>
             <DateField value={planDate} min={todayStr()} onChange={e => setPlanDate(e.target.value)}

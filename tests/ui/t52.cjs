@@ -13,7 +13,8 @@ let fail = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); i
     if (expand && await more.count()) { await more.first().evaluate(x => x.click()); await p.waitForTimeout(600) }
     return p
   }
-  const card = async p => { const t = await p.evaluate(() => document.body.innerText); const i = t.indexOf('個邀約'); return t.slice(i, i + 400) }
+  const { card, openName, options, skipOpen } = require('./meetHelp.cjs')
+  const names = async p => (await options(p)).map(o => o.name)
   const ts = p => p.evaluate(() => window.__db.users[0].tag_settings)
   const extra = () => { const d = window.__db; d.contacts.push(
     { id: 'q1', user_id: 'u', name: '周小志', egg_type: '荷包蛋', is_archived: false, source: null, created_at: '2026-01-01T00:00:00Z', last_contact_date: window.__add(-2) },
@@ -22,9 +23,9 @@ let fail = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); i
   // A. 換一位 → 問原因
   let p = await open('/lhome', extra)
   let t = await card(p)
-  const first = t.split('\n')[0].replace('個邀約', '').trim()
-  ok(t.includes('推薦過沒去約的人，會先休息幾天再出現'), '提示改成「會先休息幾天再出現」')
-  await p.getByRole('button', { name: '換一位' }).click(); await p.waitForTimeout(200)
+  const first = await openName(p)
+  ok((await p.evaluate(() => document.body.innerText)).includes('推薦過沒去約的人，會先休息幾天再出現'), '提示改成「會先休息幾天再出現」')
+  await skipOpen(p)
   const g = p.getByRole('group', { name: '為什麼換一位' })
   ok(await g.isVisible() && (await g.textContent()).includes(`為什麼想換掉${first}`), '換一位先問原因：' + first)
   ok(await g.getByRole('button', { name: '已經約了或邀過，忘了記' }).count() === 1 && await g.getByRole('button', { name: /這陣子先不約他/ }).count() === 1 && await g.getByRole('button', { name: '只是今天想換一位' }).count() === 1, '三個原因')
@@ -32,32 +33,32 @@ let fail = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); i
   await g.getByRole('button', { name: '先不換' }).click(); await p.waitForTimeout(200)
   ok(!(await g.count()) && (await card(p)).includes(first), '按先不換：還是同一位')
   // 這陣子先不約他
-  await p.getByRole('button', { name: '換一位' }).click(); await p.waitForTimeout(200)
+  await skipOpen(p)
   await p.getByRole('group', { name: '為什麼換一位' }).getByRole('button', { name: /這陣子先不約他/ }).click(); await p.waitForTimeout(1000)
   const s1 = await ts(p)
   const id1 = Object.keys(s1.meet_snooze || {})[0]
   const in14 = await p.evaluate(() => window.__add(14))
   ok(id1 && s1.meet_snooze[id1] === in14, '記住 14 天不推薦：' + JSON.stringify(s1.meet_snooze))
-  ok(!(await card(p)).startsWith('個邀約' + first) && !(await card(p)).split('\n')[0].includes(first), '換到別人：' + (await card(p)).split('\n')[0])
+  ok(!(await names(p)).includes(first), '換到別人：' + (await names(p)))
   ok(s1.meet_hist && Object.values(s1.meet_hist).every(v => v.n >= 1 && v.last), '記下推薦次數：' + JSON.stringify(s1.meet_hist))
   ok(s1.daily_mode === 'std', '沒蓋掉其他設定')
   await p.context().close()
   // 隔天打開：先不約的人不會出現
   p = await open('/lhome', `(${extra.toString()})(); window.__db.users[0].tag_settings.meet_snooze = { w1: window.__add(13) }`)
-  ok(!(await card(p)).split('\n')[0].includes('陳泓宇'), '選了先不約他的人，14 天內不出現：' + (await card(p)).split('\n')[0])
+  ok(!(await names(p)).includes('陳泓宇'), '選了先不約他的人，14 天內不出現：' + (await names(p)))
   await p.context().close()
 
   // A2. 只是今天想換一位：重新整理、App 重開也不會跳回來；隔天才會再出現
   p = await open('/lhome', extra)
-  const skipWho = (await card(p)).split('\n')[0].replace('個邀約', '').trim()
-  await p.getByRole('button', { name: '換一位' }).click(); await p.waitForTimeout(200)
+  const skipWho = await openName(p)
+  await skipOpen(p)
   await p.getByRole('button', { name: '只是今天想換一位' }).click(); await p.waitForTimeout(1200)
   const sk = (await ts(p)).meet_skip
   ok(sk && sk.date === await p.evaluate(() => window.__T) && sk.ids.length === 1, '記住今天跳過誰：' + JSON.stringify(sk))
   const saved = await p.evaluate(() => JSON.stringify(window.__db.users[0].tag_settings))
   await p.context().close()
   p = await open('/lhome', `(${extra.toString()})(); window.__db.users[0].tag_settings = ${saved}`)
-  ok(!(await card(p)).split('\n')[0].includes(skipWho), '重新打開：今天換掉的' + skipWho + '不會跳回來：' + (await card(p)).split('\n')[0])
+  ok(!(await names(p)).includes(skipWho), '重新打開：今天換掉的' + skipWho + '不會跳回來：' + (await names(p)))
   await p.context().close()
   p = await open('/lhome', `(${extra.toString()})(); const s = ${saved}; s.meet_skip.date = window.__add(-1); window.__db.users[0].tag_settings = s`)
   ok(!JSON.stringify(await ts(p)).includes('undefined'), '昨天跳過的紀錄不影響今天')
@@ -65,9 +66,8 @@ let fail = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); i
 
   // B. 已經約了或邀過，忘了記 → 打開記一次邀約，人已經選好
   p = await open('/lhome', extra)
-  t = await card(p)
-  const who = t.split('\n')[0].replace('個邀約', '').trim()
-  await p.getByRole('button', { name: '換一位' }).click(); await p.waitForTimeout(200)
+  const who = await openName(p)
+  await skipOpen(p)
   await p.getByRole('button', { name: '已經約了或邀過，忘了記' }).click(); await p.waitForTimeout(600)
   const body = await p.evaluate(() => document.body.innerText)
   ok(body.includes('邀誰') && body.includes(who), '打開記一次邀約，邀誰已經選好：' + who)

@@ -3,6 +3,7 @@
 //   罐子裡每顆豆子是一個認識的人；搖罐子＝保持接觸、培養關係；
 //   感興趣、願意了解的人會自己浮上來，就是核桃（說幹就幹的候選人）。
 import { twDayOf, daysBetween } from './rhythm.js'
+import { headOfPlan } from './inviteActions.js'
 
 // 罐子分四段，裝滿就換大罐子（只會變大，不會變小）
 export const JAR_STAGES = [
@@ -27,8 +28,9 @@ export function isTalked(c) { return !!(c.last_contact_date || c.last_interacted
 
 // 約成的內容是「聽事業說明」才算核桃訊號；約聚餐、體驗產品、逛網站、線上影片只是見面，不算
 export const BIZ_PLAN_RE = /一對一會談|二對一會談|三方通話|家庭事業說明會|事業說明會|說明會/
+// 點了動作又補一句（「約聚餐：順便聊說明會」）：只看先點的動作
 export function bizPlanLabel(note) {
-  const m = String(note || '').match(BIZ_PLAN_RE)
+  const m = headOfPlan(note).match(BIZ_PLAN_RE)
   return m ? m[0] : null
 }
 // 每個人最近一次「答應聽說明」的約成：{ [contact_id]: { date, label } }

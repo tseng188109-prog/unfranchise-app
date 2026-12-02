@@ -12,7 +12,10 @@ import { askConfirm } from './confirmDialog'
 import { DayPicker } from './addedDate'
 import { syncDaily3, markDaily312 } from './followUp'
 import { MEET_KEY, taipeiToday, addDaysStr, joinTime, splitTime, syncContactNext, PersonPickSheet } from './meetings'
-import { ALL_PLANS, INTEREST_LEVELS, Chip, AfterMeetSheet, fmtPlanDate } from './meetingFlow'
+import { Chip, AfterMeetSheet, fmtPlanDate } from './meetingFlow'
+import { ActionPicker, SayBox } from './actionPicker'
+import { splitPlan, sayOfAction, nextSayMine, typedFavorites, nextTypedHide } from '../lib/inviteActions'
+import { saveTs } from './tagSettings'
 import { fetchUpcomingEvents, invitePlanText, isInvitedTo, INVITE_PREFIX } from './eventInvite'
 import { REASONS, NO_HEAD, SUPERSEDED, confirmTag } from './beanJar'
 import { PRIMARY, PRIMARY_SOFT, TEXT_MAIN, TEXT_SECONDARY, TEXT_MUTED, BORDER, RADIUS, DANGER, SUBCARD_BG } from './designTokens'
@@ -120,10 +123,9 @@ const label = { fontSize: 12, color: TEXT_SECONDARY, marginBottom: 8 }
 const inputBox = { padding: '9px 12px', borderRadius: RADIUS.sm, border: `1px solid ${BORDER}`, fontSize: 14, outline: 'none',
   background: 'var(--card)', color: TEXT_MAIN, boxSizing: 'border-box' }
 const RESULTS = [['yes', '約成了'], ['no', '沒約成'], ['wait', '還在等回覆']]
-const FIRST_CHIPS = 4
 
 // contact：從首頁或他的頁面帶進來的人；waitLog：從「他回了嗎？」帶進來（要有 contacts 或另外給 contact）
-export function InviteSheet({ userId, contact, waitLog, initialResult, onClose, onSaved }) {
+export function InviteSheet({ userId, contact, waitLog, initialResult, onClose, onSaved, onSettings }) {
   const t = taipeiToday()
   const resolving = !!waitLog
   const [person, setPerson] = useState(contact || null)
@@ -131,7 +133,6 @@ export function InviteSheet({ userId, contact, waitLog, initialResult, onClose, 
   const [date, setDate] = useState(t)
   const [plan, setPlan] = useState(() => (resolving ? planOf(waitLog) : ''))
   const [evId, setEvId] = useState(null)
-  const [moreOpen, setMoreOpen] = useState(false)
   const [result, setResult] = useState(initialResult || '')
   const [meetDate, setMeetDate] = useState('')
   const [time, setTime] = useState('')
@@ -144,6 +145,19 @@ export function InviteSheet({ userId, contact, waitLog, initialResult, onClose, 
   const [after, setAfter] = useState(null)
 
   useEffect(() => { fetchUpcomingEvents(supabase, 10).then(evs => setEvents(evs || [])) }, [])
+  // 自己的說法、你常用的（自己寫過兩次以上的邀約，最近半年；只讀內容，不讀名字）
+  const [ts, setTs] = useState({})
+  const [pastPlans, setPastPlans] = useState([])
+  useEffect(() => {
+    if (!userId || resolving) return
+    let alive = true
+    supabase.from('users').select('tag_settings').eq('id', userId).single()
+      .then(({ data }) => { if (alive && data) setTs(data.tag_settings || {}) })
+    supabase.from('contact_logs').select('kind,note').eq('user_id', userId).in('kind', ['meet_plan', 'invite_wait', 'invite_no'])
+      .gte('date', addDaysStr(t, -180)).limit(500)
+      .then(({ data }) => { if (alive) setPastPlans((data || []).map(planOf)) })
+    return () => { alive = false }
+  }, [userId]) // eslint-disable-line react-hooks/exhaustive-deps
   // 這個人今天以後的約會：已經邀過的活動不再列出；已經有約的提醒一下
   useEffect(() => {
     if (!person) { setPlans([]); return }
@@ -161,10 +175,19 @@ export function InviteSheet({ userId, contact, waitLog, initialResult, onClose, 
   }, [events])
 
   const ev = events.find(e => e.id === evId) || null
-  const lv = person && INTEREST_LEVELS.find(x => x.label === person.interest_level)
-  const suggested = lv ? lv.plans : []
-  const chips = ['見面聊聊'].concat(suggested, ALL_PLANS.filter(p => !suggested.includes(p))).filter((p, i, a) => a.indexOf(p) === i)
-  const shownChips = moreOpen || (plan && !chips.slice(0, FIRST_CHIPS).includes(plan) && chips.includes(plan)) ? chips : chips.slice(0, FIRST_CHIPS)
+  const typed = typedFavorites(pastPlans, ts.plan_hide)
+  const action = !ev ? splitPlan(plan).chip : null
+  const say = action ? sayOfAction(action, t, ts.say_mine) : null
+  async function saveSay(text) {
+    const next = await saveTs(userId, cur => ({ say_mine: nextSayMine(cur.say_mine, action, text) }))
+    if (!next) return false
+    setTs(next); onSettings && onSettings(next)
+    return true
+  }
+  function hideTyped(text) {
+    setTs(cur => ({ ...cur, plan_hide: nextTypedHide(cur.plan_hide, text) }))
+    saveTs(userId, cur => ({ plan_hide: nextTypedHide(cur.plan_hide, text) }))
+  }
   const evChoices = events.filter(e => e.id === evId || !(person && isInvitedTo(person, e, plans)))
   const hasPlan = !resolving && plans.length > 0 ? plans[0] : null
 
@@ -233,17 +256,9 @@ export function InviteSheet({ userId, contact, waitLog, initialResult, onClose, 
 
             <div style={sec}>
               <div style={label}>邀了什麼</div>
-              <div style={{ display: 'flex', flexWrap: 'wrap' }}>
-                {shownChips.map(p => (
-                  <Chip key={p} on={!ev && plan === p}
-                    onClick={() => { setEvId(null); setPlan(plan === p && !ev ? '' : p) }}>{p}</Chip>
-                ))}
-                {!moreOpen && shownChips.length < chips.length && <Chip dashed onClick={() => setMoreOpen(true)}>更多</Chip>}
-              </div>
-              {moreOpen && (
-                <input value={ev ? '' : plan} onChange={e => { setEvId(null); setPlan(e.target.value) }} placeholder="或自己寫"
-                  style={{ ...inputBox, width: '100%', marginTop: 4, fontSize: 13 }} />
-              )}
+              <ActionPicker value={plan} inactive={!!ev} onChange={p => { setEvId(null); setPlan(p) }}
+                typed={typed} onHideTyped={hideTyped} />
+              {say && <SayBox say={say} onSave={saveSay} />}
               {evChoices.length > 0 && (
                 <>
                   <div style={{ fontSize: 11, color: TEXT_MUTED, margin: '6px 0 6px' }}>近期活動</div>

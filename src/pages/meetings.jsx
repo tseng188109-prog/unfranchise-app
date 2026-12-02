@@ -11,7 +11,8 @@ import { useNavigate } from 'react-router-dom'
 import { DayPicker } from './addedDate'
 import { ToolRow } from './tools'
 import { markDaily312, syncDaily3 } from './followUp'
-import { INTEREST_LEVELS, ALL_PLANS, Chip } from './meetingFlow'
+import { INTEREST_LEVELS } from './meetingFlow'
+import { ActionPicker } from './actionPicker'
 import {
   PRIMARY, PRIMARY_SOFT, TEXT_MAIN, TEXT_SECONDARY, TEXT_MUTED, BORDER, SUBCARD_BG, RADIUS, DANGER,
 } from './designTokens'
@@ -324,8 +325,6 @@ export function ScheduleSheet({ userId, contact, contacts, log, initialDate, onC
   const person = picked
   const lv = person && INTEREST_LEVELS.find(x => x.label === person.interest_level)
   const suggested = lv ? lv.plans : []
-  const chips = ['見面聊聊'].concat(suggested, ALL_PLANS.filter(p => !suggested.includes(p)))
-    .filter((p, i, a) => a.indexOf(p) === i)
   const today = taipeiToday()
 
   async function save() {
@@ -393,15 +392,7 @@ export function ScheduleSheet({ userId, contact, contacts, log, initialDate, onC
 
         <div style={sec}>
           <div style={{ fontSize: 12, color: TEXT_SECONDARY, marginBottom: 8 }}>約做什麼</div>
-          <div style={{ display: 'flex', flexWrap: 'wrap' }}>
-            {chips.map((p, i) => (
-              <Chip key={p} tone={i === 0 || suggested.includes(p) ? 'green' : undefined} on={plan === p} onClick={() => setPlan(plan === p ? '' : p)}>
-                {p}{(i === 0 || suggested.includes(p)) && plan !== p ? ' · 建議' : ''}
-              </Chip>
-            ))}
-          </div>
-          <input value={plan} onChange={e => setPlan(e.target.value)} placeholder="或自己寫"
-            style={{ ...inputBox(), width: '100%', marginTop: 4, fontSize: 13 }} />
+          <ActionPicker value={plan} onChange={setPlan} suggested={['見面聊聊', ...suggested]} />
         </div>
 
         <div style={sec}>

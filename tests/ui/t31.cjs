@@ -12,7 +12,7 @@ let fail = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); i
     if (expand && await more.count()) { await more.first().evaluate(x => x.click()); await p.waitForTimeout(600) }
     return p
   }
-  const card = async p => { const t = await p.evaluate(() => document.body.innerText); const i = t.indexOf('個邀約'); return t.slice(i).split('\n').slice(0, 4).join('\n') }
+  const { card, skipOpen } = require('./meetHelp.cjs')
   const rest = p => p.evaluate(() => JSON.stringify(window.__db.users[0].tag_settings.meet_rest || {}))
 
   // A. 核桃（陳泓宇 大四）在最前；記住今天推薦了他
@@ -20,12 +20,12 @@ let fail = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); i
   let p = await open('/lhome', extra)
   let t = await card(p)
   ok(t.includes('陳泓宇') && t.includes('他自己說想了解（大四・主動來問）'), '核桃排前面：' + t.split('\n').slice(0, 3).join('/'))
-  ok(t.includes('可以這樣問：「') && /週.下午還是週.晚上/.test(t), '卡片有 CD 說法（兩個時間選一個）')
+  ok(/可以這樣問\s*「/.test(t) && /週.下午還是週.晚上/.test(t), '卡片有 CD 說法（兩個時間選一個）')
   ok((await rest(p)).includes('"w1"'), '記住今天推薦了陳泓宇 ' + await rest(p))
   ok(await p.evaluate(() => window.__db.users[0].tag_settings.daily_mode === 'std'), '沒蓋掉其他設定')
   await p.screenshot({ path: __dirname + '/shots/m1_home.png', fullPage: false })
   // 換一位 → 換到不同來源
-  await p.getByRole('button', { name: '換一位' }).click(); await p.getByRole('button', { name: '只是今天想換一位' }).click(); await p.waitForTimeout(800)
+  await skipOpen(p); await p.getByRole('button', { name: '只是今天想換一位' }).click(); await p.waitForTimeout(800)
   t = await card(p)
   ok(!t.includes('陳泓宇') && !t.includes('他自己說想了解'), '換一位換到別類：' + t.split('\n').slice(0, 3).join('/'))
   const r2 = await rest(p); ok(r2.includes('"w1"') && (r2.match(/2026/g) || []).length === 2, '兩位都記住了 ' + r2)
@@ -52,7 +52,7 @@ let fail = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); i
   // 記互動時選了一對一會談 → 算聽過說明；邀約紀錄就算有工具也不算
   p = await open('/lhome', () => { const d = window.__db; d.contacts.push({ id:'q2', user_id:'u', name:'吳大明', egg_type:'茶葉蛋', is_archived:false, source:null, created_at:'2026-01-01T00:00:00Z', last_contact_date: window.__add(-40) }, { id:'q3', user_id:'u', name:'鄭小芬', egg_type:'荷包蛋', is_archived:false, source:null, created_at:'2026-01-01T00:00:00Z', last_contact_date: window.__add(-20) }); window.__db.contact_logs.push({ id: 'tx', user_id: 'u', contact_id: 'q2', date: window.__add(-3), kind: null, tool: '一對一會談', note: '講了計劃' }, { id: 'ty', user_id: 'u', contact_id: 'q3', date: window.__add(-1), kind: 'invite_wait', tool: '一對一會談', note: '邀了' }) })
   t = await card(p); ok(t.includes('吳大明') && /\d+\/\d+ 一對一會談後，還沒約下一次/.test(t), '一對一會談後還沒約 → 最前：' + t.split('\n').slice(0, 3).join('/'))
-  await p.getByRole('button', { name: '換一位' }).click(); await p.getByRole('button', { name: '只是今天想換一位' }).click(); await p.waitForTimeout(800)
+  await skipOpen(p); await p.getByRole('button', { name: '只是今天想換一位' }).click(); await p.waitForTimeout(800)
   t = await card(p); ok(t.includes('陳泓宇') && t.includes('他自己說想了解'), '換一位 → 核桃（第二類）：' + t.split('\n').slice(0, 3).join('/'))
   await p.context().close()
   p = await open('/lhome', () => { const d = window.__db; d.contacts.push({ id:'q3', user_id:'u', name:'鄭小芬', egg_type:'荷包蛋', is_archived:false, source:null, created_at:'2026-01-01T00:00:00Z', last_contact_date: window.__add(-20) }); d.contact_logs.push({ id: 'ty', user_id: 'u', contact_id: 'q3', date: window.__add(-1), kind: 'invite_wait', tool: '一對一會談', note: '邀了' }) })

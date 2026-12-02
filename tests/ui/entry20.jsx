@@ -45,7 +45,7 @@ const SK = location.search.match(/streak=(\d+)/); const sk = SK ? Number(SK[1]) 
 for (let i = 1; i <= sk; i++) db.daily_checkins.push({ user_id:'u', date:add(-i), task_key:'daily_312', is_done:true })
 window.__sync = async () => { await syncDaily3(supabase, 'u', T); await markDaily312(supabase, 'u', T) }
 window.__rpcCalls = []
-supabase.rpc = (name, args) => { window.__rpcCalls.push([name, args]); const r = {
+supabase.rpc = (name, args) => { window.__rpcCalls.push([name, args]); const r = (window.__rpc && window.__rpc[name]) ? window.__rpc[name](args) : {
   get_partner_tree: [{ id:'M', name:'小美', created_at:'2026-05-10T00:00:00Z', referrer_id:'u', depth:1, referred_count:0 }],
   get_pending_partners: [], is_admin: false, get_partner_monthly_bv: [{ bv: 300, ibv: 30 }], get_partner_daily_checkins: [],
   get_partner_jar: [{ beans: 109, walnuts: 2, cooling: 1 }],
