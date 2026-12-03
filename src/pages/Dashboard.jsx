@@ -253,11 +253,12 @@ export default function Dashboard() {
   const [streakCount, setStreakCount] = useState(0)
   const [streakToday, setStreakToday] = useState(true)
   // 有沒有推薦過人：沒有的話首頁不放「我的夥伴」（設定 → 我的夥伴 還是點得到）
+  // 用「我的夥伴」頁同一個函式數：資料庫只讓每個人讀自己那一筆，直接數 users 永遠是 0
   const [hasPartners, setHasPartners] = useState(false)
   useEffect(() => {
     if (!user) return
-    supabase.from('users').select('id', { count: 'exact', head: true }).eq('referrer_id', user.id)
-      .then(({ count }) => setHasPartners((count || 0) > 0))
+    supabase.rpc('get_partner_tree')
+      .then(({ data }) => setHasPartners((data || []).some(r => r.id !== user.id)))
   }, [user])
   useEffect(() => {
     if (!user) return

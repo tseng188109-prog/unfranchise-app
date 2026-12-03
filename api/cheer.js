@@ -9,6 +9,9 @@ import webpush from 'web-push'
 import { createClient } from '@supabase/supabase-js'
 import { notifyPrefs, isQuiet, twToday } from '../src/lib/rhythm.js'
 
+// Supabase 網址只要到 .supabase.co；設定時多貼了 /rest/v1/ 或結尾的 / 也自動去掉
+function cleanUrl(u) { return (u || '').trim().replace(/\/(rest|auth)\/v1.*$/, '').replace(/\/+$/, '') }
+
 export const QUIET_FROM = 22
 export const QUIET_TO = 7
 
@@ -90,7 +93,7 @@ export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'POST only' })
   const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '')
   if (!token) return res.status(401).json({ error: '請先登入' })
-  const db = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY)
+  const db = createClient(cleanUrl(process.env.SUPABASE_URL), process.env.SUPABASE_SERVICE_ROLE_KEY)
   try {
     const { data: who, error: we } = await db.auth.getUser(token)
     if (we || !who || !who.user) return res.status(401).json({ error: '請重新登入' })

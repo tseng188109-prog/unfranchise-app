@@ -96,7 +96,8 @@ supabase.rpc = (name, a = {}) => {
     case 'buddy_decline': { const b = db.buddies.find(x => x.id === a.p_id); b.status = 'declined'; return ok(true) }
     case 'buddy_end': { const b = db.buddies.find(x => x.id === a.p_id); b.status = 'ended'; return ok(true) }
     case 'add_team_news': return ok(true)
-    case 'get_partner_tree': return ok([])
+    // 跟資料庫一樣：只回你推薦的人（首頁靠它決定要不要放「我的夥伴」）
+    case 'get_partner_tree': return ok(db.users.filter(x => x.referrer_id === 'u').map(x => ({ id: x.id, name: x.name, referrer_id: 'u', depth: 1, referred_count: 0 })))
     default: return ok(null)
   }
 }

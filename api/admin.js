@@ -7,6 +7,9 @@
 import { createClient } from '@supabase/supabase-js'
 import { deviceOf, stuckOf } from '../src/lib/device.js'
 
+// Supabase 網址只要到 .supabase.co；設定時多貼了 /rest/v1/ 或結尾的 / 也自動去掉
+function cleanUrl(u) { return (u || '').trim().replace(/\/(rest|auth)\/v1.*$/, '').replace(/\/+$/, '') }
+
 const DAY = 86400000
 export const DELETE_AFTER_DAYS = 30
 
@@ -324,7 +327,7 @@ export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'method' })
   const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '')
   if (!token) return res.status(401).json({ error: '請先登入' })
-  const db = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, {
+  const db = createClient(cleanUrl(process.env.SUPABASE_URL), process.env.SUPABASE_SERVICE_ROLE_KEY, {
     auth: { persistSession: false, autoRefreshToken: false },
   })
   try {

@@ -14,6 +14,9 @@ import {
 } from '../src/lib/rhythm.js'
 import { pairStreak } from '../src/lib/buddy.js'
 
+// Supabase 網址只要到 .supabase.co；設定時多貼了 /rest/v1/ 或結尾的 / 也自動去掉
+function cleanUrl(u) { return (u || '').trim().replace(/\/(rest|auth)\/v1.*$/, '').replace(/\/+$/, '') }
+
 const TZ = 'Asia/Taipei'
 const MORNING_HOUR = 9
 const NEWS_HOUR = 20
@@ -248,7 +251,7 @@ export default async function handler(req, res) {
   if (secret && req.headers.authorization !== `Bearer ${secret}`) {
     return res.status(401).json({ error: 'unauthorized' })
   }
-  const db = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY)
+  const db = createClient(cleanUrl(process.env.SUPABASE_URL), process.env.SUPABASE_SERVICE_ROLE_KEY)
   const { date, hour } = slotOf(req)
   const executionId = req.headers['ce-id'] || `manual-${Date.now()}`
 
