@@ -176,3 +176,10 @@ Vercel 環境變數（12/03 設好）：正式站用原本 7 項（SUPABASE_*、
      3. YU 說「上線」→ Claude 給可一次貼的指令：cd 專案、git fetch origin、git push origin origin/test:main（只會快轉；main 被動過就會被拒絕，安全）。
      4. 改資料庫：先給「貼到測試資料庫」的 SQL（防呆檢查 _env＝測試），測過再給「貼到正式資料庫」的（檢查 _env＝正式）。
      測試站不能測手機推播（沒有設 VAPID，送不出去但不影響 App）。
+   - 12/03 15:47 首頁「我的夥伴」按鈕 bug：首頁直接數 users.referrer_id，但 deliver-68 後 users 只能讀自己那一筆，所以一直是 0；YU 看得到是因為她的 referrer_id 被設成自己。已清掉（正式資料庫，推薦人是自己 → 0；YU 之後在設定自己填推薦人）。deliver-93-test 改用 get_partner_tree 判斷。正式數字：推薦人是 YU 的 10 位＝停用 2＋還在用 8（我的夥伴頁不列停用帳號，正常）。
+
+## 每週加密備份（2026-12-03 開始做）
+- .github/workflows/weekly-backup.yml：每週日 03:17（台灣）用 GitHub Actions 跑 pg_dump（-n public -n auth，PostgreSQL 17 工具），gpg AES256 用備份密碼加密，檢查打得開且 public 表格資料 ≥30 張，存成 Actions Artifact 保留 90 天。失敗 GitHub 會寄信。
+- GitHub Secrets：SUPABASE_DB_URL（Supabase → Connect → Session pooler 的網址，含重設後的資料庫密碼；直連網址只有 IPv6，GitHub 連不到）、BACKUP_PASSPHRASE（只有 YU 知道，Claude 不知道；忘了備份就打不開）。
+- 本機驗證過：中文密碼可以加解密、密碼錯會失敗、還原到空資料庫筆數一致。
+- 救資料：下載 Artifact → gpg -d 解密 → 先 pg_restore 到測試資料庫演練 → 確認後才動正式。Claude 帶著做。

@@ -1,0 +1,67 @@
+# 每週加密備份正式資料庫
+# 每週日凌晨 3:17（台灣時間）自動跑；也可以在 GitHub → Actions → 每週加密備份 → Run workflow 手動跑。
+# 需要兩個 GitHub Secrets（Settings → Secrets and variables → Actions）：
+#   SUPABASE_DB_URL     正式資料庫的連線網址（Supabase → Connect → Session pooler，含密碼）
+#   BACKUP_PASSPHRASE   備份密碼（只有 YU 知道；忘了就打不開備份）
+# 備份檔先加密才存，存在這次執行的 Artifacts，保留 90 天。救資料的方法見 HANDOFF.md「每週加密備份」。
+name: 每週加密備份
+on:
+  schedule:
+    - cron: '17 19 * * 6'   # UTC 週六 19:17 = 台灣週日 03:17
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: 檢查設定
+        env:
+          DB: ${{ secrets.SUPABASE_DB_URL }}
+          PASS: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          [ -n "$DB" ] || { echo "::error::還沒設定 SUPABASE_DB_URL"; exit 1; }
+          [ ${#PASS} -ge 12 ] || { echo "::error::BACKUP_PASSPHRASE 沒設定或太短（至少 12 個字）"; exit 1; }
+      - name: 安裝 PostgreSQL 17 工具
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-common >/dev/null
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y >/dev/null
+          sudo apt-get install -y -qq postgresql-client-17 >/dev/null
+          /usr/lib/postgresql/17/bin/pg_dump --version
+      - name: 備份並加密
+        env:
+          DB: ${{ secrets.SUPABASE_DB_URL }}
+          PASS: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          umask 077
+          STAMP=$(TZ=Asia/Taipei date +%Y%m%d-%H%M)
+          echo "STAMP=$STAMP" >> "$GITHUB_ENV"
+          mkdir -p out
+          # 正式資料：public（App 的所有表格）＋ auth（登入帳號）
+          /usr/lib/postgresql/17/bin/pg_dump "$DB" -Fc -n public -n auth -f raw.dump
+          printf '%s' "$PASS" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 \
+            --symmetric --cipher-algo AES256 -o "out/unfranchise-$STAMP.dump.gpg" raw.dump
+          rm -f raw.dump
+          ls -l out
+      - name: 檢查備份打得開、內容完整
+        env:
+          PASS: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          umask 077
+          printf '%s' "$PASS" | gpg --batch --pinentry-mode loopback --passphrase-fd 0 \
+            -d -o check.dump "out/unfranchise-$STAMP.dump.gpg"
+          n=$(/usr/lib/postgresql/17/bin/pg_restore --list check.dump | grep -c "TABLE DATA public " || true)
+          rm -f check.dump
+          echo "public 表格資料：$n 張"
+          [ "$n" -ge 30 ] || { echo "::error::備份裡的表格太少（$n 張），可能沒備份完整"; exit 1; }
+      - name: 存起來（保留 90 天）
+        uses: actions/upload-artifact@v4
+        with:
+          name: unfranchise-backup-${{ env.STAMP }}
+          path: out/
+          retention-days: 90
+          if-no-files-found: error
