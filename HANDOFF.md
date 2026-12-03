@@ -155,3 +155,24 @@
    - 12/03 10:52 YU：畫面沒問題。第三包要做：新增名單、編輯名單改用共用的 lib/eggNeed（不再各自一份對照表）；「見完了」頁面精簡。另外戰隊頁改成點點點直接打開、再點同一個點點收起來（已併進第一包，t55 測過）。
    - 12/03 11:07 YU 回報：我的夥伴點一位夥伴、按返回，整頁變白。原因：2026-07 桌面版改常駐面板時留下的舊 bug，返回只清掉選中的夥伴、沒清面板資料，面板拿舊資料去讀已經是空的夥伴就當掉。修法：返回時面板資料一起清掉，面板也要有夥伴才畫。t56 加測返回、再打開。待打包 deliver-90。
    - 12/03 11:27 YU 請 UI 設計師看「我的夥伴」電腦版。改了（還沒打包，給 YU 看原型）：右邊面板跟著捲動、內容寬時分兩欄；月曆格子固定高度不再巨大；「本月數據」「本月達成率」合成「本月業績」（數字／目標／百分比同一行）；月曆圖例改成跟每日行動一樣「全部打勾／做了一部分／還沒做」；沒點夥伴時的空白改成說明；選中的夥伴卡改白底加藍框（原本藍底蓋掉 IBV 那格）；標題列和內容對齊。手機版只有本月業績合併、月曆變矮。
+   - 12/03 11:54 第二包（測試環境）討論：YU 另一個帳號 tseng980725-rgb 的 Supabase 組織只有 wealth-compass 一個專案，還有一個免費名額，測試資料庫開在那裡。Vercel 不用新專案：用原本 unfranchise-app 專案的「預覽」部署（test 分支），預覽環境變數接測試資料庫，正式環境變數不動。防搞混提案：測試站每頁頂端橘色橫條「測試環境，這裡的資料都是假的」；打包分兩步（先送 test 分支→YU 在測試網址點過→說「上線」才合併到 main）；SQL 開頭加環境檢查（_env 表），貼錯資料庫會直接擋下；資料表結構先比對正式和測試的欄位清單。測試資料庫 7 天沒用會暫停，要用時到 Supabase 按恢復。等 YU 說「做」。
+
+## 正式和測試環境對照（2026-12-03 建立，YU 不用背，Claude 每次指示都會寫清楚帳號和專案）
+| | 正式站（大家用的） | 測試站（只有假資料） |
+|---|---|---|
+| 網站 | Vercel 帳號 YU TSENG's projects 的 unfranchise-app，正式網址（Production） | 同一個 Vercel 專案的預覽網址（test 分支） |
+| 資料庫 | Supabase 的 tseng188109-prog's Org 裡的專案 | Supabase 帳號 tseng980725-rgb 的 unfranchise-test（Asia Pacific） |
+| GitHub 分支 | main | test |
+| 怎麼認 | 畫面沒有橘色橫條 | 每頁頂端橘色橫條「測試環境，這裡的資料都是假的」 |
+| SQL 標記 | _env 表寫「正式」 | _env 表寫「測試」 |
+Vercel 環境變數（12/03 設好）：正式站用原本 7 項（SUPABASE_*、CRON_SECRET、VAPID_* 只套 Production；VITE_SUPABASE_URL/ANON_KEY 套 Production and Preview，是 5 月存的 Secret，新版 Vercel 不能改）。測試站另有 5 項綁「Preview＋test 分支」，會蓋過一般預覽：VITE_SUPABASE_URL、VITE_SUPABASE_ANON_KEY、VITE_APP_ENV=test（Config），SUPABASE_URL、SUPABASE_SERVICE_ROLE_KEY（Secret）。只用 main 和 test 兩個分支；別的分支的預覽網址會連到正式資料庫，不要開別的分支。
+注意：api/ 的伺服器功能用 SUPABASE_URL、SUPABASE_SERVICE_ROLE_KEY（最高權限），預覽環境一定要換成測試資料庫的，不然測試站會寫進正式資料庫。
+   - 12/03 14:40 正式資料庫結構匯出（546 條定義、40 張表）→ 生成「unfranchise-測試資料庫-建立.sql」放在 YU 的下載資料夾（不進專案，免得上 GitHub）。本機 PostgreSQL 來回驗證：照它建好再匯出，和正式完全一樣。開頭有防呆：資料庫已經有表格就停止；結尾建 _env 標記「測試」、放打氣句子。匯出用的 SQL 在 Claude 的 scratchpad/env/export_schema.sql（之後比對正式和測試也用它）。
+   - 12/03 14:52 兩邊結構比對完全一樣（測試多 _env 4 條）。正式資料庫已建 _env＝「正式」。之後每段 SQL 開頭的防呆要用 execute 讀 _env（直接寫 select 會在表不存在時出錯），寫法：do $$ declare e text; begin if to_regclass('public._env') is not null then execute 'select string_agg(name, '','') from public._env' into e; end if; if e is distinct from '正式'（或 '測試'） then raise exception '停！…什麼都沒有改。'; end if; end $$;
+   - 12/03 15:05 測試資料庫登入設定：關掉 Confirm email；Site URL 和 Redirect URL 設成 https://unfranchise-app-git-test-yu-tseng-s-projects.vercel.app。
+   - 12/03 新的上線流程（從 deliver-92 開始）：
+     1. Claude 做好 → 給 deliver-NN-xxx-test.ps1：commit 在本機 main，只推到 test 分支（git push origin HEAD:test --force），正式站不動。腳本開頭檢查目前在 main。
+     2. YU 打開測試站網址照 Claude 列的步驟點。測試站第一次打開要登入 Vercel（預覽網址有 Vercel 保護）。
+     3. YU 說「上線」→ Claude 給可一次貼的指令：cd 專案、git fetch origin、git push origin origin/test:main（只會快轉；main 被動過就會被拒絕，安全）。
+     4. 改資料庫：先給「貼到測試資料庫」的 SQL（防呆檢查 _env＝測試），測過再給「貼到正式資料庫」的（檢查 _env＝正式）。
+     測試站不能測手機推播（沒有設 VAPID，送不出去但不影響 App）。
