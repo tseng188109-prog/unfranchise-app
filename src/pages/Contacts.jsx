@@ -45,18 +45,21 @@ function isDesktopViewport() {
   try { return window.matchMedia('(min-width: 1024px)').matches } catch { return false }
 }
 
-function Avatar({ name, size=40 }) {
+function Avatar({ name, size=40, grade=null }) {
   return (
     <div style={{ width:size,height:size,borderRadius:RADIUS.circle,background:avatarBg(name||''),
-      display:'flex',alignItems:'center',justifyContent:'center',
+      display:'flex',alignItems:'center',justifyContent:'center',position:'relative',
       color:'#fff',fontWeight:600,fontSize:size*0.4,flexShrink:0 }}>
       {name?name[0]:'?'}
+      <GradeBadge grade={grade} />
     </div>
   )
 }
 
 // ── CSV 工具：統一從共用檔案 import ──────────────────
 import { detachMeetingsBeforeDelete } from './meetings'
+import { gradeOf, needsSorting, GRADE_ORDER, SORT_GOAL } from '../lib/grade'
+import { GradeBadge, GradeInfoSheet, SortThirtySheet } from './gradeUi'
 import { parseCSV, parseDate, parseBirthday } from './csvUtils'
 
 const CONTACTS_TEMPLATE = `name,occupation,egg_type,need_level,action_type,birthday,next_contact_date
@@ -68,7 +71,9 @@ const EGG_VALID = ['茶葉蛋','荷包蛋','生雞蛋','']
 const NEED_VALID = ['大一','大二','大三','大四','']
 // ─────────────────────────────────────────────────────
 
-const EGG_FILTERS = ['全部','茶葉蛋','荷包蛋','生雞蛋','顧客']
+// 篩選：分級（App 自動算）放前面，蛋蛋和顧客照舊
+const EGG_FILTERS = ['全部','A','B','C','D','還沒分','茶葉蛋','荷包蛋','生雞蛋','顧客']
+const FILTER_LABEL = { A: 'A 先跟進' }
 
 export default function Contacts() {
   const navigate = useNavigate()
@@ -101,6 +106,8 @@ export default function Contacts() {
 
   // CSV 匯入狀態
   const [showImport, setShowImport] = useState(false)
+  const [showGradeInfo, setShowGradeInfo] = useState(false)
+  const [showSort, setShowSort] = useState(false)
   const [importRows, setImportRows] = useState([])
   const [importErrors, setImportErrors] = useState([])
   const [importing, setImporting] = useState(false)
@@ -334,8 +341,14 @@ async function handleImport() {
   // 搜尋：姓名、職業、社群帳號、地區、備註、痛點、詢問過的產品；大小寫、全形半形、臺／台、@ 都當成一樣
   // 不是靠名字找到的，名字下面多一行小字說明是哪裡符合
   const searchHits = new Map()
+  // 熟悉度或需求度還沒選的人（先分好 30 位）
+  const unsortedCount = showArchived ? 0 : contacts.filter(needsSorting).length
   const filtered = contacts.filter(c => {
-    const matchEgg = eggFilter === '全部' || (eggFilter === '顧客' ? customerContactIds.has(c.id) : c.egg_type === eggFilter)
+    const matchEgg = eggFilter === '全部'
+      || (eggFilter === '顧客' ? customerContactIds.has(c.id)
+        : GRADE_ORDER.includes(eggFilter) ? gradeOf(c) === eggFilter
+        : eggFilter === '還沒分' ? !gradeOf(c)
+        : c.egg_type === eggFilter)
     if (!matchEgg) return false
     const hit = matchRecord(c, search, CONTACT_FIELDS)
     if (hit && hit.label) searchHits.set(c.id, hit)
@@ -423,7 +436,7 @@ async function handleImport() {
           background: menuTarget?.id === c.id ? SUBCARD_BG : isSelected ? PRIMARY_SOFT : 'var(--card)',
           borderBottom:`1px solid ${BORDER}`, opacity: c.is_muted ? 0.55 : 1,
           cursor:'pointer', userSelect:'none' }}>
-        <Avatar name={c.name} size={42} />
+        <Avatar name={c.name} size={42} grade={showArchived ? null : gradeOf(c)} />
         <div style={{ flex:1, minWidth:0 }}>
           <div style={{ display:'flex', alignItems:'center', gap:6, marginBottom:3 }}>
             {c.is_pinned && <IconPin size={12} stroke={2} color={TEXT_MUTED} />}
@@ -588,6 +601,13 @@ async function handleImport() {
             <JarCard userId={user.id} autoOpen={typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('jar') === '1'}
               onChanged={() => fetchContacts()} />
             <Top10Strip userId={user.id} variant="banner" onChanged={() => fetchContacts()} />
+            {unsortedCount > 0 && (
+              <button onClick={() => setShowSort(true)}
+                style={{ display:'flex', justifyContent:'space-between', alignItems:'center', width:'100%', border:'none', cursor:'pointer',
+                  background:PRIMARY_SOFT, color:PRIMARY, borderRadius:RADIUS.lg, padding:'11px 14px', fontSize:14, fontWeight:600, textAlign:'left' }}>
+                <span>還有 {unsortedCount} 位沒分好，先分好 {Math.min(SORT_GOAL, unsortedCount)} 位</span><span>›</span>
+              </button>
+            )}
           </div>
         )}
 
@@ -614,10 +634,16 @@ async function handleImport() {
                 background: eggFilter===f ? (showArchived ? TEXT_SECONDARY : PRIMARY) : SUBCARD_BG,
                 color: eggFilter===f ? '#fff' : TEXT_SECONDARY,
                 fontSize:13, fontWeight:600, cursor:'pointer', whiteSpace:'nowrap' }}>
-              {f}
+              {FILTER_LABEL[f] || f}
             </button>
           ))}
         </div>
+        {!showArchived && (
+          <div style={{ display:'flex', justifyContent:'flex-end', margin:'-6px 0 8px' }}>
+            <button onClick={() => setShowGradeInfo(true)}
+              style={{ background:'none', border:'none', padding:0, fontSize:12, color:PRIMARY, cursor:'pointer' }}>A B C D 是什麼？</button>
+          </div>
+        )}
 
         {!showArchived && (
           <div style={{ display:'flex', gap:8, paddingBottom:12, overflowX:'auto', alignItems:'center' }}>
@@ -903,7 +929,8 @@ async function handleImport() {
         </div>
       )}
 
-
+      {showGradeInfo && <GradeInfoSheet onClose={() => setShowGradeInfo(false)} />}
+      {showSort && <SortThirtySheet contacts={contacts} onClose={() => { setShowSort(false); fetchContacts({ auto: true }) }} />}
     </div>
   )
 }

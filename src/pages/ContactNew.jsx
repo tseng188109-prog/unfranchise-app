@@ -12,6 +12,7 @@ import NeedLevelPicker from './needLevelPicker'
 import { AddedDatePicker, writeWithAddedDate, twToday } from './addedDate'
 import { goBackOr, SaveError, SAVE_FAIL } from './navBack'
 
+import { ACTION_MAP, DAYS_MAP } from '../lib/eggNeed'
 import {
   PRIMARY, PRIMARY_SOFT, TEXT_MAIN, TEXT_MUTED, TEXT_SECONDARY,
   ACCENT_GREEN_SOFT, ACCENT_GREEN_TEXT, DANGER, BORDER, RADIUS,
@@ -25,12 +26,7 @@ const EGG_TYPES = [
 ]
 const PLATFORMS = ['IG', 'FB', 'LINE', '其他']
 
-const ACTION_MAP = {
-  '茶葉蛋': { '大一':'軟性活動','大二':'商機講座','大三':'直接法','大四':'直接法' },
-  '荷包蛋': { '大一':'輕鬆互動','大二':'軟性活動','大三':'商機講座','大四':'直接法' },
-  '生雞蛋': { '大一':'輕鬆互動','大二':'輕鬆互動','大三':'軟性活動','大四':'商機講座' },
-}
-const DAYS_MAP = { '輕鬆互動':30,'軟性活動':14,'商機講座':5,'直接法':5 }
+// 熟悉度＋需求度 → 行動方式、幾天後再聯絡：全 App 共用一份（lib/eggNeed.js）
 
 const EMPTY_FORM = {
   name: '', platform: '', platform_account: '',

@@ -71,3 +71,16 @@ export async function fetchUpcomingEvents(supabase, limit = 30) {
     .gte('event_date', taipeiToday()).order('event_date', { ascending: true }).limit(limit)
   return error ? [] : (data || [])
 }
+
+// 前 3 天內辦完的活動（首頁「1 個邀約」問「這場認識了誰」）
+export async function fetchRecentPastEvents(supabase, days = 3) {
+  const t = taipeiToday()
+  const from = new Date(new Date(t + 'T00:00:00+08:00').getTime() - days * 86400000).toLocaleDateString('sv-SE', { timeZone: 'Asia/Taipei' })
+  const { data, error } = await supabase.from('events')
+    .select('id,owner_id,team_id,title,event_date,event_time,place')
+    .gte('event_date', from).lt('event_date', t).order('event_date', { ascending: false }).limit(5)
+  return error ? [] : (data || [])
+}
+// 這場已經補記過或按了「沒有，不用了」：首頁另外記在帳號的 tag_settings.event_met（換裝置也算）；這裡是同一支手機的快取，存到帳號前也不會再跳
+export function eventMetDone(id) { try { return localStorage.getItem('evmet:' + id) === '1' } catch { return false } }
+export function markEventMetDone(id) { try { localStorage.setItem('evmet:' + id, '1') } catch { /* 存不了就算了 */ } }

@@ -335,7 +335,7 @@ export function JarSheet({ userId, data, onClose, onChanged }) {
       {invite && (
         <InviteSheet userId={userId} contact={invite} onClose={() => setInvite(null)} onSaved={() => { setInvite(null); reload() }} />
       )}
-      {jog && <MemoryJogSheet onClose={() => setJog(false)} />}
+      {jog && <MemoryJogSheet userId={userId} onClose={() => setJog(false)} onAdded={reload} />}
     </div>
   )
 }

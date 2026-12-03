@@ -95,18 +95,20 @@ export function MeetOption({ level, label, contact: c, open, often, stage, onOpe
   )
 }
 
-const IDEAS = ['最近 IG 聊過的朋友', '很久沒聯絡的同學', '同事或以前的同事', '常去的店的老闆']
-export function FewNamesBox({ count, onAdd }) {
+export function FewNamesBox({ count, onAdd, onJog }) {
   return (
     <div role="group" aria-label="名單裡可以約的人還不多"
       style={{ marginTop: 8, padding: '10px 12px', borderRadius: RADIUS.md, background: ACCENT_GREEN_SOFT, border: '1px solid #BFDCCB' }}>
       <div style={{ fontSize: 14, fontWeight: 600, color: ACCENT_GREEN_TEXT }}>名單裡可以約的人還不多（{count} 位）</div>
-      <div style={{ fontSize: 12.5, color: TEXT_SECONDARY, marginTop: 4, lineHeight: 1.55 }}>邀約要有人可以邀。今天先想一位，加進名單也算往前一步：</div>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
-        {IDEAS.map(t => <span key={t} style={{ fontSize: 12, padding: '5px 10px', borderRadius: RADIUS.pill, border: `1px solid ${BORDER}`, background: 'var(--card)', color: TEXT_MAIN }}>{t}</span>)}
+      <div style={{ fontSize: 12.5, color: TEXT_SECONDARY, marginTop: 4, lineHeight: 1.55 }}>邀約要有人可以邀。今天先想一位，加進名單也算往前一步。</div>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
+        {onJog && (
+          <button type="button" onClick={onJog}
+            style={{ ...smallBtn, background: ACCENT_GREEN_TEXT, color: 'var(--card)', border: 'none' }}>幫我想三題</button>
+        )}
+        <button type="button" onClick={onAdd}
+          style={{ ...smallBtn, background: 'var(--card)', color: ACCENT_GREEN_TEXT, border: '1px solid #BFDCCB' }}>＋ 加一位到名單</button>
       </div>
-      <button type="button" onClick={onAdd}
-        style={{ ...smallBtn, marginTop: 8, background: ACCENT_GREEN_TEXT, color: 'var(--card)', border: 'none' }}>＋ 加一位到名單</button>
     </div>
   )
 }

@@ -38,6 +38,7 @@ import { fetchTop10, Top10Strip } from './top10'
 import { fetchAddedContacts, fetchAddedMap, withAddedDates } from './addedDate'
 import { dayDotStatus, DotLegend, visibleDailyTasks } from './checkinStatus'
 import { MemoryJogSheet, fetchInviteCooldowns } from './beanJar'
+import { EventPeopleSheet } from './peopleInputs'
 import { InviteSheet, fetchWaitingInvites, planOf } from './invite'
 import { pickInviteCandidates, pickInteractionContacts, syncDaily3 } from './followUp'
 import { saveTs, queueTs } from './tagSettings'
@@ -49,7 +50,7 @@ import { lastBizPlans } from '../lib/jar'
 import { upcomingPlans, fmtPlanDate, AfterMeetSheet } from './meetingFlow'
 import StudyThemeCard from './StudyThemeCard'
 import { logCareInteraction } from './customerLink'
-import { fetchUpcomingEvents, inviteToEvent, cancelInvite, restoreInvite, isInvitedTo, daysUntil } from './eventInvite'
+import { fetchUpcomingEvents, fetchRecentPastEvents, eventMetDone, markEventMetDone, inviteToEvent, cancelInvite, restoreInvite, isInvitedTo, daysUntil } from './eventInvite'
 import { undoableDelete } from './undoDelete'
 import { syncPushSubscription, PushGuide } from './pushNotify'
 import { TodayRings } from './celebrate'
@@ -193,6 +194,8 @@ export default function Dashboard() {
   const [meetCtx, setMeetCtx] = useState(null) // 挑「1 個邀約」用：誰見過面、誰給過試用品、誰約成過
   const [weekPlanned, setWeekPlanned] = useState(0)
   const [events, setEvents] = useState([])
+  const [pastEvents, setPastEvents] = useState([]) // 前 3 天內辦完的活動：問這場認識了誰
+  const [eventPeople, setEventPeople] = useState(null)
   const [showNewList, setShowNewList] = useState(false)
   const [today312, setToday312] = useState({ contacted: [], fresh: 0, planCount: 0 })
   const [trialStrips, setTrialStrips] = useState([])
@@ -672,6 +675,7 @@ export default function Dashboard() {
     const unplanned = await fetchUnplannedMeets(user.id, wsDate, weDate)
     setWeekPlanned(new Set([...(weekPlans || []), ...unplanned].map(l => l.contact_id)).size)
     setEvents(await fetchUpcomingEvents(supabase, 20))
+    setPastEvents((await fetchRecentPastEvents(supabase, 3)).filter(e => !eventMetDone(e.id)))
     setToday312({
       contacted: [...new Set((logs || []).map(l => l.contact_id))],
       fresh: freshToday || 0,
@@ -1263,7 +1267,7 @@ export default function Dashboard() {
               })}
               {showPick && <div style={{ fontSize:11, color:TEXT_MUTED, marginTop:6 }}>推薦過沒去約的人，會先休息幾天再出現</div>}
               {(!meetDone || meetMore) && meetCtx && fewNames < FEW_PICKS && (
-                <FewNamesBox count={fewNames} onAdd={() => navigate('/contacts/new')} />
+                <FewNamesBox count={fewNames} onAdd={() => navigate('/contacts/new')} onJog={() => setShowJog(true)} />
               )}
               {weeklyMeetTarget > 0 && (
                 <div style={{ display:'flex', alignItems:'center', flexWrap:'wrap', gap:'4px 8px', marginTop:6 }}>
@@ -1316,6 +1320,21 @@ export default function Dashboard() {
                       ))}
                     </div>
                     {cands.length > 0 && <div style={{ fontSize:11,color:TEXT_MUTED,marginTop:4 }}>點名字，記成邀請參加並約在那天</div>}
+                  </div>
+                )
+              })}
+              {pastEvents.filter(ev => !((profile?.tag_settings?.event_met) || []).includes(ev.id)).map(ev => {
+                const ago = -daysUntil(ev.event_date)
+                return (
+                  <div key={'p'+ev.id} style={{ marginTop:10, paddingTop:8, borderTop:'1px dashed var(--border)' }}>
+                    <div style={{ fontSize:12,fontWeight:600,color:ORANGE_TEXT }}>
+                      {fmtPlanDate(ev.event_date)} {ev.title}，{ago === 1 ? '昨天' : ago === 2 ? '前天' : `${ago} 天前`}辦完了
+                    </div>
+                    <div style={{ fontSize:12,color:TEXT_SECONDARY,marginTop:4,lineHeight:1.55 }}>這場有認識新朋友嗎？趁還記得加進名單。</div>
+                    <button onClick={() => setEventPeople(ev)}
+                      style={{ marginTop:8,fontSize:12.5,fontWeight:600,color:PRIMARY,border:'1px solid #C9D6F2',borderRadius:RADIUS.md,padding:'7px 12px',background:'var(--card)',cursor:'pointer' }}>
+                      補記這場認識的人 ›
+                    </button>
                   </div>
                 )
               })}
@@ -1544,7 +1563,15 @@ export default function Dashboard() {
           <ScheduleSheet userId={user.id} contact={sched.contact} log={sched.log || null} onClose={() => setSched(null)}
             onSaved={() => { fetchFollowUps(); fetchMeetupCard() }} />
         )}
-        {showJog && <MemoryJogSheet onClose={() => setShowJog(false)} />}
+        {eventPeople && <EventPeopleSheet userId={user.id} event={eventPeople} onClose={() => setEventPeople(null)}
+          onDone={() => {
+            const id = eventPeople.id
+            markEventMetDone(id); setPastEvents(p => p.filter(e => e.id !== id)); setEventPeople(null); fetchFollowUps()
+            // 記在帳號上（換手機、用電腦也不會再問）
+            saveTs(user.id, cur => ({ event_met: [...(cur.event_met || []).filter(x => x !== id), id].slice(-20) }))
+              .then(ts => { if (ts) setProfile(p => ({ ...(p || {}), tag_settings: ts })) })
+          }} />}
+        {showJog && <MemoryJogSheet userId={user.id} freshGoal={mode.fresh} onClose={() => setShowJog(false)} onAdded={() => fetchFollowUps()} />}
         {invite && user && (
           <InviteSheet userId={user.id} contact={invite.contact} waitLog={invite.waitLog} initialResult={invite.result}
             onClose={() => setInvite(null)}

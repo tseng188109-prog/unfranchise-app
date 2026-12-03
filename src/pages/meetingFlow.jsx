@@ -11,6 +11,8 @@ import { trackUsage } from './usage'
 import { ToolRow } from './tools'
 import { DayPicker, twYesterday } from './addedDate'
 import { NeedAsk } from './needAsk'
+import { PeopleRows } from './peopleInputs'
+import { emptyPerson, filledPeople, quickAddContacts, fetchNameSet } from './quickAdd'
 import { needAskParts, needAskPatch } from '../lib/eggNeed'
 import { shakeJar } from './jarData'
 import {
@@ -191,7 +193,19 @@ export function AfterMeetSheet({ contact, userId, logId, initialDate, onClose, o
   const [ask] = useState(() => needAskParts(contact))
   const [askEgg, setAskEgg] = useState('')
   const [askNeed, setAskNeed] = useState('')
+  const [mentions, setMentions] = useState([emptyPerson()])
+  const [nameSet, setNameSet] = useState(null)
   const showMore = getShowMore()
+  // 有興趣才問「對哪方面」
+  const aboutShown = level === 'very' || level === 'some'
+  const moreFilled = !!quote.trim() || !!tool || filledPeople(mentions).length > 0
+  // 打開「多記一點」才去拿名單裡的名字（提醒同名）
+  useEffect(() => {
+    if (!openMore || nameSet) return
+    let alive = true
+    fetchNameSet(userId).then(s => { if (alive) setNameSet(s) }).catch(() => {})
+    return () => { alive = false }
+  }, [openMore, nameSet, userId])
 
   const lv = INTEREST_LEVELS.find(x => x.key === level)
   const suggested = lv ? lv.plans : []
@@ -217,7 +231,7 @@ export function AfterMeetSheet({ contact, userId, logId, initialDate, onClose, o
       // 補記比較舊的日子，不會把「上次聯絡」往前拉
       last_contact_date: !contact.last_contact_date || dt > contact.last_contact_date ? dt : contact.last_contact_date,
       interest_level: lv.label,
-      interest_about: about,
+      interest_about: aboutShown ? about : [],
       need_tags: needs,
       signal_tags: signals,
     }
@@ -232,6 +246,13 @@ export function AfterMeetSheet({ contact, userId, logId, initialDate, onClose, o
     if (planText && planDate) {
       const res = await scheduleMeeting(userId, contact, { plan: planText, date: planDate, time: planTime })
       if (res.error) { setSaving(false); setErr(res.error); return }
+    }
+    // 5) 他有提到的人：加進名單，認識管道寫「某某介紹」
+    const ppl = filledPeople(mentions)
+    if (ppl.length) {
+      const r = await quickAddContacts(userId, ppl, { note: `${contact.name}介紹` })
+      if (r.error) { setSaving(false); setErr(r.error); return }
+      if (r.added.length) trackUsage('mention_added')
     }
     await syncDaily3(supabase, userId, dt)
     trackUsage('after_meet_saved')
@@ -282,44 +303,20 @@ export function AfterMeetSheet({ contact, userId, logId, initialDate, onClose, o
               </div>
             </div>
           )}
+          {aboutShown && (
+            <div style={{ marginTop: 10 }}>
+              <div style={{ fontSize: 12, color: TEXT_SECONDARY, marginBottom: 6 }}>對哪方面（選填）</div>
+              <div style={{ display: 'flex', flexWrap: 'wrap' }}>
+                {ABOUT_OPTIONS.map(a => (
+                  <Chip key={a} on={about.includes(a)} onClick={() => setAbout(about.includes(a) ? about.filter(x => x !== a) : about.concat([a]))}>{a}</Chip>
+                ))}
+              </div>
+            </div>
+          )}
           {err && <div style={{ color: DANGER, fontSize: 13, marginTop: 8 }}>{err}</div>}
         </div>
 
-        <NeedAsk parts={ask} egg={askEgg} need={askNeed} onEgg={setAskEgg} onNeed={setAskNeed} style={sec} />
-
-        <div style={sec}>
-          <div style={{ fontSize: 12, color: TEXT_SECONDARY, marginBottom: 8 }}>對哪方面（選填）</div>
-          <div style={{ display: 'flex', flexWrap: 'wrap' }}>
-            {ABOUT_OPTIONS.map(a => (
-              <Chip key={a} on={about.includes(a)} onClick={() => setAbout(about.includes(a) ? about.filter(x => x !== a) : about.concat([a]))}>{a}</Chip>
-            ))}
-          </div>
-        </div>
-
-        <div style={sec}>
-          <ToolRow value={tool} onChange={setTool} customer={contact.source === 'customer'} contact={{ ...contact, interest_level: lv ? lv.label : contact.interest_level }} />
-        </div>
-
-        <div style={sec}>
-          <div style={{ fontSize: 12, color: TEXT_SECONDARY, marginBottom: 8 }}>對方說了什麼（選填，一句話就好）</div>
-          <input value={quote} onChange={e => setQuote(e.target.value)} placeholder="例如：最近都睡不好"
-            style={{ width: '100%', boxSizing: 'border-box', padding: '9px 12px', borderRadius: RADIUS.sm, border: `1px solid ${BORDER}`, fontSize: 14, outline: 'none' }} />
-        </div>
-
-        {showMore && (
-          <div style={sec}>
-            <button type="button" onClick={() => setOpenMore(v => !v)}
-              style={{ background: 'none', border: 'none', padding: 0, color: TEXT_SECONDARY, fontSize: 13, cursor: 'pointer' }}>
-              {openMore ? '▾' : '▸'} 多記一點（選填）
-            </button>
-            {openMore && (
-              <div style={{ marginTop: 10 }}>
-                <TagPicker title="對方在意什麼（可複選）" items={tags.visibleNeeds} picked={needs} setPicked={setNeeds} onAdd={(t) => tags.add('needs', t)} />
-                <TagPicker title="對方主動做了什麼（可複選）" tone="green" items={tags.visibleSignals} picked={signals} setPicked={setSignals} onAdd={(t) => tags.add('signals', t)} />
-              </div>
-            )}
-          </div>
-        )}
+        <NeedAsk parts={ask} egg={askEgg} need={askNeed} onEgg={setAskEgg} onNeed={setAskNeed} style={sec} contact={contact} />
 
         <div style={sec}>
           <div style={{ fontSize: 12, color: TEXT_SECONDARY, marginBottom: 8 }}>
@@ -328,7 +325,7 @@ export function AfterMeetSheet({ contact, userId, logId, initialDate, onClose, o
           <div style={{ fontSize: 11, color: TEXT_MUTED, marginBottom: 8, lineHeight: 1.5 }}>
             約的時候給對方兩個時間選，並說明大概一小時。
           </div>
-          <ActionPicker value={plan} onChange={setPlan} suggested={suggested} />
+          <ActionPicker value={plan} onChange={setPlan} suggested={suggested} compact />
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 10 }}>
             <span style={{ fontSize: 12, color: TEXT_SECONDARY }}>哪天</span>
             <DateField value={planDate} min={todayStr()} onChange={e => setPlanDate(e.target.value)}
@@ -337,6 +334,39 @@ export function AfterMeetSheet({ contact, userId, logId, initialDate, onClose, o
               style={{ padding: '6px 8px', borderRadius: RADIUS.sm, border: `1px solid ${BORDER}`, fontSize: 13, outline: 'none', background: 'var(--card)', color: TEXT_MAIN, width: 100 }} />
             <span style={{ fontSize: 11, color: TEXT_MUTED }}>還沒定可以空著</span>
           </div>
+        </div>
+
+        <div style={sec}>
+          <button type="button" onClick={() => setOpenMore(v => !v)} aria-expanded={openMore || moreFilled}
+            style={{ background: 'none', border: 'none', padding: 0, color: TEXT_SECONDARY, fontSize: 13, fontWeight: 600, cursor: 'pointer', textAlign: 'left' }}>
+            {openMore || moreFilled ? '▾' : '▸'} 多記一點（選填）
+          </button>
+          {!(openMore || moreFilled) && (
+            <div style={{ fontSize: 11.5, color: TEXT_MUTED, marginTop: 4, lineHeight: 1.5 }}>
+              對方說了什麼、用了什麼工具{showMore ? '、對方在意什麼、對方主動做了什麼' : ''}、他有提到誰
+            </div>
+          )}
+          {(openMore || moreFilled) && (
+            <div style={{ marginTop: 10 }}>
+              <div style={{ fontSize: 12, color: TEXT_SECONDARY, marginBottom: 8 }}>對方說了什麼（一句話就好）</div>
+              <input value={quote} onChange={e => setQuote(e.target.value)} placeholder="例如：最近都睡不好"
+                style={{ width: '100%', boxSizing: 'border-box', padding: '9px 12px', borderRadius: RADIUS.sm, border: `1px solid ${BORDER}`, fontSize: 14, outline: 'none' }} />
+              <div style={{ marginTop: 12 }}>
+                <ToolRow value={tool} onChange={setTool} customer={contact.source === 'customer'} contact={{ ...contact, interest_level: lv ? lv.label : contact.interest_level }} />
+              </div>
+              <div style={{ marginTop: 12, paddingTop: 10, borderTop: `1px dashed ${BORDER}` }}>
+                <div style={{ fontSize: 12, color: TEXT_SECONDARY }}>他有提到誰可能也需要嗎？</div>
+                <PeopleRows rows={mentions} setRows={setMentions} nameSet={nameSet} label="他提到的人" />
+                <div style={{ fontSize: 11, color: TEXT_MUTED, marginTop: 6, lineHeight: 1.5 }}>寫了名字就會加進名單，認識管道寫「{contact.name}介紹」。名單裡已經有同名的就不重複加。</div>
+              </div>
+              {showMore && (
+                <div style={{ marginTop: 12 }}>
+                  <TagPicker title="對方在意什麼（可複選）" items={tags.visibleNeeds} picked={needs} setPicked={setNeeds} onAdd={(t) => tags.add('needs', t)} />
+                  <TagPicker title="對方主動做了什麼（可複選）" tone="green" items={tags.visibleSignals} picked={signals} setPicked={setSignals} onAdd={(t) => tags.add('signals', t)} />
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         <button onClick={handleSave}

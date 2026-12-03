@@ -30,7 +30,8 @@ const groupLabel = { fontSize: 11, color: TEXT_MUTED, margin: '4px 0 6px' }
 
 // value：存起來的字（「體驗產品」「體驗產品：知覺優格」或自己寫的）
 // inactive：選了活動，動作都不亮
-export function ActionPicker({ value, onChange, suggested = [], typed = [], onHideTyped, inactive }) {
+// compact：先只露一排（建議的，沒有建議就每組第一個），按「更多」才展開三排（見完了用，頁面短一點）
+export function ActionPicker({ value, onChange, suggested = [], typed = [], onHideTyped, inactive, compact = false }) {
   const v = inactive ? '' : String(value || '')
   const sp = splitPlan(v)
   const chip = sp.chip
@@ -62,7 +63,17 @@ export function ActionPicker({ value, onChange, suggested = [], typed = [], onHi
           </div>
         </>
       )}
-      {ACTION_GROUPS.map(g => {
+      {compact && !open && (
+        <div style={{ display: 'flex', flexWrap: 'wrap' }}>
+          {[...new Set([...(suggested.length ? suggested : ACTION_GROUPS.map(g => g.actions[0])), ...(chip ? [chip] : [])])].map(a => (
+            <Chip key={a} on={chip === a} tone={suggested.includes(a) ? 'green' : undefined} onClick={() => toggleChip(a)}>
+              {a}{suggested.includes(a) && chip !== a ? ' · 建議' : ''}
+            </Chip>
+          ))}
+          <Chip dashed onClick={() => setMore(true)}>更多</Chip>
+        </div>
+      )}
+      {!(compact && !open) && ACTION_GROUPS.map(g => {
         const shown = open ? g.actions : g.actions.filter((a, i) => i < FIRST_PER_GROUP || a === chip || suggested.includes(a))
         return (
           <div key={g.key}>

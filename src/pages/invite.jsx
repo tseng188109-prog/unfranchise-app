@@ -339,7 +339,7 @@ export function InviteSheet({ userId, contact, waitLog, initialResult, onClose, 
           )}
         </div>
 
-        {person && <NeedAsk parts={ask} egg={askEgg} need={askNeed} onEgg={setAskEgg} onNeed={setAskNeed} style={sec} />}
+        {person && <NeedAsk parts={ask} egg={askEgg} need={askNeed} onEgg={setAskEgg} onNeed={setAskNeed} style={sec} contact={person} />}
 
         {err && <div style={{ color: DANGER, fontSize: 13, marginTop: 10 }}>{err}</div>}
         <button onClick={save} disabled={saving}

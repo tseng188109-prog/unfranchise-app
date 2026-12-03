@@ -1,0 +1,116 @@
+// 第三包：名單分 A／B／C／D、先分好 30 位、想不到人一次加好幾位、見完了精簡＋他有提到誰、活動後補記
+const { chromium, devices } = require('playwright')
+let fail = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fail = 1 }
+;(async () => {
+  const b = await chromium.launch(); const errs = []
+  async function open(path, prep) {
+    const c = await b.newContext({ ...devices['iPhone 14'] }); const p = await c.newPage(); p.on('pageerror', e => errs.push(e.message))
+    await p.goto('http://127.0.0.1:8766/?seen=1'); await p.waitForTimeout(300)
+    if (prep) await p.evaluate(prep)
+    await p.evaluate(x => window.__nav(x), path); await p.waitForTimeout(2200)
+    return p
+  }
+  const body = p => p.evaluate(() => document.body.innerText)
+  const contact = (p, name) => p.evaluate(n => window.__db.contacts.find(c => c.name === n), name)
+
+  // A. 互動名單：分級小圓點、篩選、說明
+  let p = await open('/contacts')
+  ok(await p.locator('[aria-label^="B 級"]').count() >= 1, '荷包蛋大二（王怡茜）是 B')
+  ok(await p.locator('[aria-label^="C 級"]').count() >= 1, '生雞蛋大四（林小美）是 C')
+  await p.getByRole('button', { name: 'A 先跟進' }).click(); await p.waitForTimeout(400)
+  let t = await body(p)
+  ok(!t.includes('王怡茜') && !t.includes('林小美'), '篩選 A：B、C 的人不出現')
+  await p.getByRole('button', { name: '還沒分', exact: true }).click(); await p.waitForTimeout(400)
+  t = await body(p)
+  ok(t.includes('陳美玲') && !t.includes('王怡茜'), '篩選還沒分：只有沒選熟悉度的人')
+  await p.getByRole('button', { name: '全部', exact: true }).click(); await p.waitForTimeout(300)
+  await p.getByRole('button', { name: 'A B C D 是什麼？' }).click(); await p.waitForTimeout(400)
+  t = await body(p)
+  ok(t.includes('名單分成 A B C D') && t.includes('高效跟進 30 名單') && t.includes('30 天內聊過 C'), '說明：四級和對照表')
+  await p.screenshot({ path: __dirname + '/shots/t57_info.png' })
+  await p.getByRole('dialog', { name: '名單分成 A B C D' }).getByRole('button', { name: '關閉' }).click(); await p.waitForTimeout(300)
+
+  // B. 先分好 30 位
+  t = await body(p)
+  const m = t.match(/還有 (\d+) 位沒分好/)
+  ok(!!m, '名單上方有「還有 N 位沒分好」 ' + (m && m[0]))
+  await p.getByRole('button', { name: /位沒分好/ }).click(); await p.waitForTimeout(500)
+  const dlg = p.getByRole('dialog', { name: '先分好 30 位' })
+  ok(await dlg.count() === 1 && (await body(p)).includes('已分好 0／'), '打開先分好 30 位')
+  const first = dlg.locator('[data-sort-row]').first()
+  const firstName = await first.getAttribute('data-sort-row')
+  await first.getByRole('button', { name: /^茶葉蛋/ }).click(); await p.waitForTimeout(300)
+  await first.getByRole('button', { name: /^大三/ }).click(); await p.waitForTimeout(500)
+  ok((await first.innerText()).includes('→ A 先跟進'), `點了茶葉蛋＋大三：${firstName} 顯示 A`)
+  let c = await contact(p, firstName)
+  ok(c.egg_type === '茶葉蛋' && c.need_level === '大三' && c.action_type === '直接法' && !!c.next_contact_date, '點了就存：熟悉度、需求度、直接法、下次聯絡日')
+  ok((await body(p)).includes('已分好 1／'), '進度 +1')
+  await p.screenshot({ path: __dirname + '/shots/t57_sort.png' })
+  await dlg.getByRole('button', { name: '先到這裡' }).last().click(); await p.waitForTimeout(800)
+  ok(await p.locator('[aria-label^="A 級"]').count() >= 1, '關掉後名單上出現 A')
+  await p.context().close()
+
+  // C. 想不到人：每題直接寫名字，一次加好幾位
+  p = await open('/lhome')
+  await p.getByRole('button', { name: '想不到人？ ›' }).click(); await p.waitForTimeout(600)
+  const jog = p.getByRole('dialog', { name: '想一想，你認識誰' })
+  const ins = jog.locator('input[placeholder="想到誰？寫名字"]')
+  await ins.nth(0).fill('周子豪'); await p.waitForTimeout(200)
+  await jog.getByRole('button', { name: /^荷包蛋/ }).first().click()
+  await ins.nth(1).fill('王怡茜'); await p.waitForTimeout(200)
+  t = await body(p)
+  ok(t.includes('名單裡已經有「王怡茜」，這位不會重複加'), '同名提醒')
+  ok((await jog.getByRole('button', { name: /加進名單（1 位）/ }).count()) === 1, '按鈕只算 1 位（同名的不算）')
+  await jog.getByRole('button', { name: /加進名單/ }).click(); await p.waitForTimeout(1200)
+  t = await body(p)
+  ok(t.includes('加好了：周子豪') && t.includes('還沒選需求度的：周子豪'), '加好了＋還沒選需求度的提醒')
+  c = await contact(p, '周子豪')
+  ok(c && c.egg_type === '荷包蛋' && c.note !== undefined && c.added_date === await p.evaluate(() => window.__T), '寫進名單：熟悉度、認識管道照題目、今天加的 ' + JSON.stringify(c && [c.note, c.added_date]))
+  ok((await p.evaluate(() => window.__db.contacts.filter(x => x.name === '王怡茜').length)) === 1, '王怡茜沒有重複加')
+  await p.screenshot({ path: __dirname + '/shots/t57_jog.png' })
+  await p.context().close()
+
+  // D. 見完了：精簡＋他有提到誰
+  const prepD = () => { const d = window.__db
+    d.contacts.push({ id: 'k1', user_id: 'u', name: '黃小安', egg_type: null, need_level: null, is_archived: false, source: null, created_at: '2026-01-01T00:00:00Z' })
+    d.counter_logs.push({ id: 'mk1', user_id: 'u', counter_key: 'meetup', date: window.__add(-1), planned_date: window.__add(-1), is_done: false, note: '喝咖啡', contact_id: 'k1' }) }
+  p = await open('/lhome', prepD)
+  const more = p.getByRole('button', { name: '還想再約一位？看推薦 ›' }); if (await more.count()) { await more.first().evaluate(x => x.click()); await p.waitForTimeout(500) }
+  await p.locator('text=約了黃小安，見了嗎？').locator('..').getByRole('button', { name: '見完了' }).click(); await p.waitForTimeout(800)
+  t = await body(p)
+  ok(!t.includes('對哪方面') && !t.includes('對方說了什麼（') && t.includes('多記一點（選填）'), '一開始：沒有對哪方面、對方說了什麼收在多記一點')
+  await p.getByRole('button', { name: '有點興趣' }).click(); await p.waitForTimeout(200)
+  ok((await body(p)).includes('對哪方面（選填）'), '選了有點興趣才出現對哪方面')
+  await p.getByRole('button', { name: /^茶葉蛋/ }).first().click(); await p.getByRole('button', { name: /^大四/ }).first().click(); await p.waitForTimeout(200)
+  ok((await body(p)).includes('→ A 先跟進'), '順便分：茶葉蛋＋大四 → A')
+  await p.getByRole('button', { name: /多記一點/ }).click(); await p.waitForTimeout(500)
+  await p.locator('input[aria-label="他提到的人，第 1 位"]').fill('李佳穎'); await p.waitForTimeout(200)
+  await p.screenshot({ path: __dirname + '/shots/t57_meet.png', fullPage: true })
+  await p.getByRole('button', { name: '存起來' }).click(); await p.waitForTimeout(1500)
+  c = await contact(p, '李佳穎')
+  ok(c && c.note === '黃小安介紹', '他提到的人加進名單，認識管道寫「黃小安介紹」')
+  c = await contact(p, '黃小安')
+  ok(c.egg_type === '茶葉蛋' && c.need_level === '大四' && c.interest_level === '有點興趣', '見完了照常存')
+  await p.context().close()
+
+  // E. 活動辦完 3 天內：補記這場認識的人
+  p = await open('/lhome', () => { window.__db.events.push({ id: 'evp', owner_id: 'u', title: '產品體驗會', event_date: window.__add(-2), event_time: '19:00', place: '台北' }) })
+  const m2 = p.getByRole('button', { name: '還想再約一位？看推薦 ›' }); if (await m2.count()) { await m2.first().evaluate(x => x.click()); await p.waitForTimeout(500) }
+  t = await body(p)
+  ok(t.includes('產品體驗會，前天辦完了') && t.includes('這場有認識新朋友嗎？'), '首頁「1 個邀約」問這場認識了誰')
+  await p.getByRole('button', { name: '補記這場認識的人 ›' }).click(); await p.waitForTimeout(500)
+  await p.locator('input[aria-label="這場認識的人，第 1 位"]').fill('張書豪')
+  await p.getByRole('button', { name: /^生雞蛋/ }).first().click()
+  await p.getByRole('button', { name: '加進名單（1 位）' }).click(); await p.waitForTimeout(1200)
+  c = await contact(p, '張書豪')
+  ok(c && c.note === '產品體驗會' && c.added_date === await p.evaluate(() => window.__add(-2)) && c.egg_type === '生雞蛋', '加進名單：認識管道寫活動、日子算活動那天')
+  ok(!(await body(p)).includes('補記這場認識的人'), '補記完就不再問')
+  await p.waitForTimeout(600)
+  const ts = await p.evaluate(() => { const u = (window.__db.users || []).find(x => x.id === 'u'); return u && u.tag_settings })
+  ok(!!ts && (ts.event_met || []).includes('evp'), '記在帳號上：換手機也不會再問 ' + JSON.stringify(ts && ts.event_met))
+  await p.context().close()
+
+  console.log('ERR', JSON.stringify(errs))
+  ok(errs.length === 0, '沒有畫面錯誤')
+  await b.close(); process.exit(fail)
+})()

@@ -183,3 +183,12 @@ Vercel 環境變數（12/03 設好）：正式站用原本 7 項（SUPABASE_*、
 - GitHub Secrets：SUPABASE_DB_URL（Supabase → Connect → Session pooler 的網址，含重設後的資料庫密碼；直連網址只有 IPv6，GitHub 連不到）、BACKUP_PASSPHRASE（只有 YU 知道，Claude 不知道；忘了備份就打不開）。
 - 本機驗證過：中文密碼可以加解密、密碼錯會失敗、還原到空資料庫筆數一致。
 - 救資料：下載 Artifact → gpg -d 解密 → 先 pg_restore 到測試資料庫演練 → 確認後才動正式。Claude 帶著做。
+- 12/03 16:24 第一次手動備份成功（#1，1 分 19 秒，綠勾）。第二包（測試環境＋每週加密備份）完成。下一步：第三包名單（新增名單 v6、先分好 30 位、自動 ABCD，對照表等 YU 確認；新增/編輯名單改用 lib/eggNeed；見完了頁面精簡）。
+- 12/03 17:xx 第三包（名單）程式做完，等 YU 看畫面、說打包（送測試站）：
+  - A/B/C/D 對照表（YU 確認）：茶葉蛋大三大四 A、大一大二還沒選 B；荷包蛋大四 A、其他 B；生雞蛋大三大四 C、其他 30 天內聊過 C 否則 D；熟悉度沒選＝還沒分。A＝App 建議直接法的人。規則在 src/lib/grade.js（t_grade 單元測試）。
+  - 互動名單：頭像右下角分級小圓點、篩選加 A 先跟進／B／C／D／還沒分（蛋蛋、顧客篩選照舊）、「A B C D 是什麼？」對照表、「還有 N 位沒分好，先分好 30 位」→ SortThirtySheet（點了就存，用 eggNeedPatch）。
+  - 見完了精簡：外面留哪天見的、有興趣嗎（有興趣才問對哪方面）、順便分（一排小按鈕＋顯示分級）、約下一次（ActionPicker compact，一排＋更多）；其他收進「多記一點」：對方說了什麼、工具、他有提到誰（加進名單，認識管道「某某介紹」）、兩組標籤。
+  - 想不到人 v6：每題直接寫名字＋熟悉度需求度，一次加好幾位，認識管道照題目，同名不重複；加好後列出加了誰、今天新名單幾/幾、還沒選需求度的去補。名單太少綠框改成「幫我想三題」＋「加一位到名單」。
+  - 活動辦完 3 天內：首頁 1 個邀約那欄問「這場認識了誰」→ EventPeopleSheet（加進名單日＝活動那天、認識管道＝活動名稱）；補記或按「沒有，不用了」後不再問（記在帳號 users.tag_settings.event_met，換裝置也算；這支手機另有 localStorage 快取）。
+  - 新增／編輯名單改用 lib/eggNeed 的 ACTION_MAP、DAYS_MAP。共用：pages/quickAdd.js、pages/peopleInputs.jsx、pages/gradeUi.jsx。
+  - 每日練習第 38 單元改「30 位都分好」。
