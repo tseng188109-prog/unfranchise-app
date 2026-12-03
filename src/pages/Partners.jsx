@@ -438,11 +438,12 @@ export default function Partners() {
     return DANGER
   }
 
-  // 面板內容（今日任務／本月數據／達成率／打卡月曆）：手機滑出層跟桌面常駐欄共用同一份，不重複維護
+  // 面板內容（今日任務／這週／本月業績／打卡月曆）：手機滑出層跟桌面常駐欄共用同一份，不重複維護
   const panelBodyContent = panelLoading ? (
     <LoadingSpinner fullPage={false} />
   ) : panelDetail && selectedPartner && (
     <>
+      <div className="pp-col">
       {/* 今日任務快照 */}
       <div style={{ background:ACCENT_GREEN_SOFT, borderRadius:14, padding:14 }}>
         <div style={{ display:'flex', alignItems:'center',
@@ -477,49 +478,29 @@ export default function Partners() {
       {/* 這週的行動數字 */}
       <WeekStatsCard s={panelDetail.weekStats} weekStart={panelDetail.weekStart} jar={panelDetail.jar} />
 
-      {/* 本月數據 */}
-      <div style={{ background:SUBCARD_BG, borderRadius:14, padding:14 }}>
-        <p style={{ fontSize:13, fontWeight:600, color:TEXT_MAIN, margin:'0 0 10px' }}>
-          本月數據
-        </p>
-        <div style={{ display:'flex', gap:8 }}>
-          {[
-            { label:'BV', value:panelDetail.bv, color:ACCENT_YELLOW_TEXT },
-            { label:'IBV', value:panelDetail.ibv, color:PRIMARY },
-          ].map(m => (
-            <div key={m.label} style={{ flex:1, background:'var(--card)',
-              borderRadius:12, padding:'10px 8px', textAlign:'center',
-              border:`1px solid ${BORDER}` }}>
-              <p style={{ fontSize:11, color:TEXT_MUTED, margin:'0 0 4px', fontWeight:600 }}>
-                {m.label}
-              </p>
-              <p style={{ fontSize:17, fontWeight:600, color:m.color, margin:0 }}>
-                {m.value}{m.unit||''}
-              </p>
-            </div>
-          ))}
-        </div>
       </div>
-
-      {/* 達成率進度條 */}
+      <div className="pp-col">
+      {/* 本月業績：數字、目標、達成率放在同一張（原本分成本月數據、本月達成率兩張，同樣的 BV、IBV 寫兩次） */}
       <div style={{ background:SUBCARD_BG, borderRadius:14, padding:14 }}>
         <p style={{ fontSize:13, fontWeight:600, color:TEXT_MAIN, margin:'0 0 10px' }}>
-          本月達成率
+          本月業績
         </p>
         {[
-          { label:'BV（目標1500）', value:selectedPartner.bvRate, color:ACCENT_YELLOW_TEXT },
-          { label:'IBV（目標300）', value:selectedPartner.ibvRate, color:PRIMARY },
-          { label:`本週打卡（${selectedPartner.weekDays}/7天）`,
+          { label:'BV', now:panelDetail.bv, goal:1500, value:selectedPartner.bvRate, color:ACCENT_YELLOW_TEXT },
+          { label:'IBV', now:panelDetail.ibv, goal:300, value:selectedPartner.ibvRate, color:PRIMARY },
+          { label:'本週打卡', now:selectedPartner.weekDays, goal:7, unit:' 天',
             value: Math.round((selectedPartner.weekDays / 7) * 100),
             color: weekBarColor(selectedPartner.weekDays) },
         ].map(m => (
           <div key={m.label} style={{ marginBottom:10 }}>
-            <div style={{ display:'flex', justifyContent:'space-between', marginBottom:4 }}>
-              <span style={{ fontSize:12, color:TEXT_SECONDARY }}>{m.label}</span>
-              <span style={{ fontSize:12, fontWeight:600, color:m.color }}>{m.value}%</span>
+            <div style={{ display:'flex', alignItems:'baseline', gap:8, marginBottom:4 }}>
+              <span style={{ fontSize:12, color:TEXT_SECONDARY, width:56, flexShrink:0 }}>{m.label}</span>
+              <span style={{ fontSize:15, fontWeight:600, color:m.color }}>{m.now}</span>
+              <span style={{ fontSize:12, color:TEXT_MUTED }}>／ {m.goal}{m.unit||''}</span>
+              <span style={{ fontSize:12, fontWeight:600, color:m.color, marginLeft:'auto' }}>{m.value}%</span>
             </div>
             <div style={{ height:6, background:BORDER, borderRadius:99 }}>
-              <div style={{ height:'100%', width:`${m.value}%`,
+              <div style={{ height:'100%', width:`${Math.min(100, m.value)}%`,
                 background:m.color, borderRadius:99, transition:'width 0.5s ease' }} />
             </div>
           </div>
@@ -557,7 +538,7 @@ export default function Partners() {
             return (
               <div key={day.dateStr}
                 onClick={() => clickable && handleDayClick(day)}
-                style={{ aspectRatio:'1', borderRadius:8, background:bg,
+                style={{ height:38, borderRadius:8, background:bg,
                   border: isToday ? `2px solid ${PRIMARY}` : '2px solid transparent',
                   display:'flex', alignItems:'center', justifyContent:'center',
                   cursor: clickable ? 'pointer' : 'default',
@@ -570,9 +551,9 @@ export default function Partners() {
         </div>
         <div style={{ display:'flex', gap:12, marginTop:10, flexWrap:'wrap' }}>
           {[
-            { color:ACCENT_GREEN, label:'全部完成' },
-            { color:ACCENT_YELLOW, label:'部分完成' },
-            { color:BORDER, label:'未打卡' },
+            { color:ACCENT_GREEN, label:'全部打勾' },
+            { color:ACCENT_YELLOW, label:'做了一部分' },
+            { color:BORDER, label:'還沒做' },
           ].map(l => (
             <div key={l.label} style={{ display:'flex', alignItems:'center', gap:4 }}>
               <div style={{ width:10, height:10, borderRadius:3, background:l.color }} />
@@ -580,6 +561,7 @@ export default function Partners() {
             </div>
           ))}
         </div>
+      </div>
       </div>
     </>
   )
@@ -592,14 +574,18 @@ export default function Partners() {
           .dash-container { max-width: 720px; }
         }
         .partners-panel-col { display: none; }
+        .pp-grid, .pp-col { display: flex; flex-direction: column; gap: 12px; }
+        @media (min-width: 1280px) {
+          .pp-grid { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); align-items: start; gap: 12px; }
+        }
         @media (min-width: 1024px) {
           .partners-body {
             display: flex;
             align-items: flex-start;
             gap: 16px;
             max-width: 1400px;
-            margin: 0;
-            padding: 16px;
+            margin: 0 auto;
+            padding: 16px 32px;
             box-sizing: border-box;
           }
           .partners-list-col {
@@ -610,11 +596,15 @@ export default function Partners() {
             display: block;
             flex: 1;
             min-width: 0;
+            background: var(--card);
             border: 1px solid ${BORDER};
             border-radius: 16px;
-            overflow-y: auto;
+            overflow: hidden auto;
+            position: sticky;
+            top: 16px;
             max-height: calc(100vh - 32px);
           }
+          .partners-hero-inner { max-width: 1400px !important; margin: 0 auto !important; padding: 0 48px !important; box-sizing: border-box; }
           .partners-mobile-overlay { display: none !important; }
         }
       `}</style>
@@ -622,7 +612,7 @@ export default function Partners() {
       {/* Header */}
       <div style={{ background:'var(--hero)',
         padding:'52px 0 20px' }}>
-        <div className="dash-container" style={{ padding:'0 20px' }}>
+        <div className="dash-container partners-hero-inner" style={{ padding:'0 20px' }}>
           <h1 style={{ fontSize:20, fontWeight:600, color:'#fff', margin:0 }}>我的夥伴</h1>
           <p style={{ fontSize:13, color:'rgba(255,255,255,0.75)', margin:'4px 0 0' }}>
             {view === 'all' ? `全部夥伴 ${tree.length} 位` : `你推薦的 ${partners.length} 位`}
@@ -749,8 +739,9 @@ export default function Partners() {
                 const isSelected = selectedPartner?.id === p.id
                 return (
                 <div key={p.id} onClick={() => openPanel(p)}
-                  style={{ background: isSelected ? PRIMARY_SOFT : 'var(--card)', borderRadius:18, padding:14,
-                    border: isSelected ? `1.5px solid ${PRIMARY}` : `1px solid ${BORDER}`, cursor:'pointer' }}>
+                  style={{ background:'var(--card)', borderRadius:18, padding:14,
+                    border: isSelected ? `2px solid ${PRIMARY}` : `1px solid ${BORDER}`,
+                    boxShadow: isSelected ? '0 0 0 3px var(--primary-soft)' : 'none', cursor:'pointer' }}>
 
                   {/* 名字列 */}
                   <div style={{ display:'flex', alignItems:'center', gap:12, marginBottom:12 }}>
@@ -878,14 +869,19 @@ export default function Partners() {
                   <IconX size={16} stroke={2} />
                 </button>
               </div>
-              <div style={{ padding:16, display:'flex', flexDirection:'column', gap:12 }}>
+              <div className="pp-grid" style={{ padding:16 }}>
                 {panelBodyContent}
               </div>
             </div>
           ) : (
-            <div style={{ height:400, display:'flex', alignItems:'center', justifyContent:'center',
-              color:TEXT_MUTED, fontSize:13 }}>
-              選擇左側夥伴查看詳情
+            <div style={{ padding:'72px 24px', display:'flex', flexDirection:'column', alignItems:'center', textAlign:'center', gap:10 }}>
+              <span style={{ width:56, height:56, borderRadius:18, background:PRIMARY_SOFT, display:'flex', alignItems:'center', justifyContent:'center' }}>
+                <IconUsersGroup size={28} stroke={1.7} color={PRIMARY} />
+              </span>
+              <p style={{ fontSize:15, fontWeight:600, color:TEXT_MAIN, margin:'6px 0 0' }}>點左邊任何一位夥伴</p>
+              <p style={{ fontSize:13, color:TEXT_SECONDARY, margin:0, lineHeight:1.6, maxWidth:320 }}>
+                這裡會顯示他今天、這週和這個月的進度。只看得到數字，看不到他名單上的人。
+              </p>
             </div>
           )}
         </div>
