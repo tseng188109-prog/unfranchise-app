@@ -417,7 +417,9 @@ export default function Partners() {
   }
 
   function closePanel() {
+    // 三個一起清掉：只清 selectedPartner 的話，面板還會拿舊資料去畫、找不到夥伴就整頁變白
     setSelectedPartner(null)
+    setPanelDetail(null)
     setDayDetail(null)
   }
 
@@ -439,7 +441,7 @@ export default function Partners() {
   // 面板內容（今日任務／本月數據／達成率／打卡月曆）：手機滑出層跟桌面常駐欄共用同一份，不重複維護
   const panelBodyContent = panelLoading ? (
     <LoadingSpinner fullPage={false} />
-  ) : panelDetail && (
+  ) : panelDetail && selectedPartner && (
     <>
       {/* 今日任務快照 */}
       <div style={{ background:ACCENT_GREEN_SOFT, borderRadius:14, padding:14 }}>

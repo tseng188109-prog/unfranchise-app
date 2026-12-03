@@ -19,6 +19,12 @@ let fail = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); i
   const dt = await p.evaluate(() => document.body.innerText)
   ok(/每日 3-1-2\s*有推進/.test(dt) && dt.includes('完成 2 / 7 項'), '點今天：3-1-2 打勾寫有推進，完成 2 / 7 項')
   await p.screenshot({ path: __dirname + '/shots/t56_partner_day.png' })
+  // 按返回：回到列表，不會整頁變白
+  await p.getByRole('button', { name: '‹' }).first().evaluate(x => x.click()); await p.waitForTimeout(800)
+  ok((await p.evaluate(() => document.body.innerText)).includes('小美') && errs.length === 0, '按返回：回到夥伴列表，沒有變白 ' + errs.join())
+  // 再點一次同一位：打開正常
+  await p.getByText('小美', { exact: true }).first().click(); await p.waitForTimeout(1500)
+  ok(/2 \/ 7/.test(await p.evaluate(() => document.body.innerText)), '再打開同一位：資料正常')
   console.log('ERR', JSON.stringify(errs))
   await b.close(); process.exit(fail)
 })()
