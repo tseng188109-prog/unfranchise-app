@@ -8,6 +8,7 @@ import {
   IconCheck, IconCalendar, IconTrash,
 } from '@tabler/icons-react'
 import LoadingSpinner from './LoadingSpinner'
+import { task312State } from '../lib/taskState'
 import { DAILY_TASKS } from './taskDefinitions'
 import { weekStartOf, addDays, md, partnerAdvice } from '../lib/rhythm'
 import { jarState } from '../lib/jar'
@@ -184,6 +185,15 @@ function AllPartners({ tree, weekDaysOf, onOpenDirect }) {
   )
 }
 
+// 每日任務的完成狀態；「每日 3-1-2」做滿或有推進都算，sub 寫是哪一種
+function withTaskState(map) {
+  const m = map || {}
+  return DAILY_TASKS.map(t => {
+    if (t.key === 'daily_3_contacts') { const st = task312State(m); return { ...t, is_done: st.done, sub: st.sub } }
+    return { ...t, is_done: m[t.key] === true, sub: '' }
+  })
+}
+
 export default function Partners() {
   const [user, setUser] = useState(null)
   const [partners, setPartners] = useState([])
@@ -354,10 +364,9 @@ export default function Partners() {
     })
 
     // 今日打卡明細（從 checkinRows 裡取今天的）
-    const todayTasks = DAILY_TASKS.map(t => {
-      const row = (checkinRows || []).find(r => r.checkin_date === todayStr && r.task_key === t.key)
-      return { ...t, is_done: row?.is_done === true }
-    })
+    const todayMap = {}
+    ;(checkinRows || []).filter(r => r.checkin_date === todayStr).forEach(r => { todayMap[r.task_key] = r.is_done === true })
+    const todayTasks = withTaskState(todayMap)
     const todayDoneCount = todayTasks.filter(t => t.is_done).length
 
     // 這週的行動數字（只有推薦人拿得到，而且只有數字）
@@ -385,7 +394,7 @@ export default function Partners() {
     for (let d = 1; d <= daysInMonth; d++) {
       const dateStr = `${year}-${String(month+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`
       const dayTasks = checkinMap[dateStr] || {}
-      const doneCount = Object.values(dayTasks).filter(Boolean).length
+      const doneCount = withTaskState(dayTasks).filter(t => t.is_done).length
       let status = 'none'
       if (dateStr > todayStr) status = 'future'
       else if (doneCount === 0) status = 'none'
@@ -414,10 +423,7 @@ export default function Partners() {
 
   function handleDayClick(day) {
     if (day.status === 'future' || day.status === 'none') return
-    const tasks = DAILY_TASKS.map(t => ({
-      ...t,
-      is_done: day.dayTasks[t.key] === true,
-    }))
+    const tasks = withTaskState(day.dayTasks)
     setDayDetail({ date: day.dateStr, d: day.d, tasks })
   }
 
@@ -958,6 +964,7 @@ export default function Partners() {
                     fontWeight: t.is_done ? 600 : 400 }}>
                     {t.label}
                   </span>
+                  {t.sub && <span style={{ fontSize:12, color:ACCENT_GREEN_TEXT, marginLeft:'auto' }}>{t.sub}</span>}
                 </div>
               ))}
             </div>

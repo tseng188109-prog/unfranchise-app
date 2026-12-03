@@ -10,6 +10,9 @@ import { recordMetNow, scheduleMeeting } from './meetings'
 import { trackUsage } from './usage'
 import { ToolRow } from './tools'
 import { DayPicker, twYesterday } from './addedDate'
+import { NeedAsk } from './needAsk'
+import { needAskParts, needAskPatch } from '../lib/eggNeed'
+import { shakeJar } from './jarData'
 import {
   PRIMARY, PRIMARY_SOFT, TEXT_MAIN, TEXT_SECONDARY, TEXT_MUTED, BORDER, SUBCARD_BG, RADIUS,
   ACCENT_GREEN_TEXT, ACCENT_GREEN_SOFT, DANGER,
@@ -185,6 +188,9 @@ export function AfterMeetSheet({ contact, userId, logId, initialDate, onClose, o
   const [tool, setTool] = useState('')
   const [err, setErr] = useState('')
   const [saving, setSaving] = useState(false)
+  const [ask] = useState(() => needAskParts(contact))
+  const [askEgg, setAskEgg] = useState('')
+  const [askNeed, setAskNeed] = useState('')
   const showMore = getShowMore()
 
   const lv = INTEREST_LEVELS.find(x => x.key === level)
@@ -216,8 +222,12 @@ export function AfterMeetSheet({ contact, userId, logId, initialDate, onClose, o
       signal_tags: signals,
     }
     if (note) upd.last_quote = note
+    // 順便選的熟悉度／需求度（他還沒選才會問）
+    const askUpd = needAskPatch(contact, askEgg, askNeed)
+    if (askUpd) Object.assign(upd, askUpd)
     const { error } = await supabase.from('contacts').update(upd).eq('id', contact.id)
     if (error) { setSaving(false); setErr('沒存成功，再按一次試試'); return }
+    if (askUpd) shakeJar() // 改成大四，可能就浮成核桃了
     // 4) 有約下一次（有內容、有日期）才建立新的約會，這也算今天的 3-1-2 有推進
     if (planText && planDate) {
       const res = await scheduleMeeting(userId, contact, { plan: planText, date: planDate, time: planTime })
@@ -274,6 +284,8 @@ export function AfterMeetSheet({ contact, userId, logId, initialDate, onClose, o
           )}
           {err && <div style={{ color: DANGER, fontSize: 13, marginTop: 8 }}>{err}</div>}
         </div>
+
+        <NeedAsk parts={ask} egg={askEgg} need={askNeed} onEgg={setAskEgg} onNeed={setAskNeed} style={sec} />
 
         <div style={sec}>
           <div style={{ fontSize: 12, color: TEXT_SECONDARY, marginBottom: 8 }}>對哪方面（選填）</div>

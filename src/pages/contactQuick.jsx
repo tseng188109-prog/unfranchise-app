@@ -4,6 +4,7 @@
 import { useState } from 'react'
 import { supabase } from '../supabase'
 import { shakeJar } from './jarData'
+import { eggNeedPatch } from '../lib/eggNeed'
 import { NEED_LEVELS } from './needLevelPicker'
 import { INTEREST_LEVELS } from './meetingFlow'
 import {
@@ -11,12 +12,7 @@ import {
   getEggBg, getEggColor,
 } from './designTokens'
 
-export const ACTION_MAP = {
-  '茶葉蛋': { '大一': '軟性活動', '大二': '商機講座', '大三': '直接法', '大四': '直接法' },
-  '荷包蛋': { '大一': '輕鬆互動', '大二': '軟性活動', '大三': '商機講座', '大四': '直接法' },
-  '生雞蛋': { '大一': '輕鬆互動', '大二': '輕鬆互動', '大三': '軟性活動', '大四': '商機講座' },
-}
-export const DAYS_MAP = { '輕鬆互動': 30, '軟性活動': 14, '商機講座': 5, '直接法': 5 }
+export { ACTION_MAP, DAYS_MAP, eggNeedPatch } from '../lib/eggNeed'
 
 // 存在資料庫裡的名字不改（舊資料、CSV 匯入都還是「直接法」），只改畫面上看到的字
 const ACTION_LABEL = { '直接法': '直接談生意' }
@@ -27,24 +23,6 @@ export const EGG_OPTIONS = [
   { value: '荷包蛋', desc: '半熟', hint: '' },
   { value: '生雞蛋', desc: '不熟', hint: '' },
 ]
-
-function twDate(offsetDays) {
-  const d = new Date(Date.now() + offsetDays * 86400000)
-  return d.toLocaleDateString('sv-SE', { timeZone: 'Asia/Taipei' })
-}
-
-// 回傳要寫進 contacts 的欄位（不碰資料庫，方便測）
-export function eggNeedPatch(contact, patch) {
-  const egg = 'egg_type' in patch ? patch.egg_type : contact.egg_type
-  const need = 'need_level' in patch ? patch.need_level : contact.need_level
-  const upd = { egg_type: egg || null, need_level: need || null }
-  const next = egg && need ? ACTION_MAP[egg] && ACTION_MAP[egg][need] : null
-  if (next) {
-    upd.action_type = next
-    if (next !== contact.action_type) upd.next_contact_date = twDate(DAYS_MAP[next] || 30)
-  }
-  return upd
-}
 
 export async function saveEggNeed(contact, patch) {
   const upd = eggNeedPatch(contact, patch)

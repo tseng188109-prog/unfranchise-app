@@ -35,6 +35,7 @@ bash tests/run-all.sh
   - 其他的會印 `PASS …` / `FAIL …`，有一個 FAIL 就算沒過。
   - 截圖會存在 `ui/shots/`（不會放進 GitHub）。
   - t36–t38：戰隊打氣、好消息、搭檔連勝、首頁旗子、設定（entry21）。
+  - t54–t56：記一次邀約、見完了順便問需求度／熟悉度（entry20）；戰隊頁、我的夥伴的「每日 3-1-2」那一行（entry21、entry18）。
   - t39：真的打包兩次（舊版、新版），確認手機打開舊版後會自己換到新版、正在打字時不換。
 - **db/**：在本機 PostgreSQL 16 上建一份跟 Supabase 一樣的表（`schema.sql`、`seed.sql`），
   套上 `migrations/` 裡每一包的 SQL，再用不同身分去讀寫。

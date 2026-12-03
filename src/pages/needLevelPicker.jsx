@@ -10,7 +10,7 @@ export const NEED_LEVELS = [
   { value: '大四', desc: '有行動', hint: '已經做了改變，或主動來問', way: '開口邀約' },
 ]
 
-export default function NeedLevelPicker({ value, onChange }) {
+export default function NeedLevelPicker({ value, onChange, foot = '還沒聊過就先空著，見面後再補。沒選的話，App 不會自動排下次聯絡日。' }) {
   return (
     <div>
       <div style={{ fontSize: 12, color: TEXT_SECONDARY, margin: '2px 0 10px', lineHeight: 1.5 }}>
@@ -36,7 +36,7 @@ export default function NeedLevelPicker({ value, onChange }) {
         })}
       </div>
       <div style={{ fontSize: 11, color: TEXT_MUTED, marginTop: 10, lineHeight: 1.5 }}>
-        還沒聊過就先空著，見面後再補。沒選的話，App 不會自動排下次聯絡日。
+        {foot}
       </div>
     </div>
   )

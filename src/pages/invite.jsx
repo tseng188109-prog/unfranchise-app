@@ -16,6 +16,9 @@ import { Chip, AfterMeetSheet, fmtPlanDate } from './meetingFlow'
 import { ActionPicker, SayBox } from './actionPicker'
 import { splitPlan, sayOfAction, nextSayMine, typedFavorites, nextTypedHide } from '../lib/inviteActions'
 import { saveTs } from './tagSettings'
+import { NeedAsk } from './needAsk'
+import { needAskParts, needAskPatch } from '../lib/eggNeed'
+import { shakeJar } from './jarData'
 import { fetchUpcomingEvents, invitePlanText, isInvitedTo, INVITE_PREFIX } from './eventInvite'
 import { REASONS, NO_HEAD, SUPERSEDED, confirmTag } from './beanJar'
 import { PRIMARY, PRIMARY_SOFT, TEXT_MAIN, TEXT_SECONDARY, TEXT_MUTED, BORDER, RADIUS, DANGER, SUBCARD_BG } from './designTokens'
@@ -138,6 +141,9 @@ export function InviteSheet({ userId, contact, waitLog, initialResult, onClose, 
   const [time, setTime] = useState('')
   const [reason, setReason] = useState('')
   const [said, setSaid] = useState('')
+  const [ask, setAsk] = useState(() => needAskParts(contact))
+  const [askEgg, setAskEgg] = useState('')
+  const [askNeed, setAskNeed] = useState('')
   const [events, setEvents] = useState([])
   const [plans, setPlans] = useState([])
   const [err, setErr] = useState('')
@@ -198,6 +204,12 @@ export function InviteSheet({ userId, contact, waitLog, initialResult, onClose, 
     const res = await saveInvite(userId, person, { date, plan, ev, result, meetDate, time, reason, said, waitLog })
     setSaving(false)
     if (res.error) { setErr(res.error); return }
+    // 順便選的熟悉度／需求度：邀約已經存好了，這裡沒存成功也不擋（他的頁面還可以再選）
+    const patch = needAskPatch(person, askEgg, askNeed)
+    if (patch) {
+      const { error: e2 } = await supabase.from('contacts').update(patch).eq('id', person.id)
+      if (!e2) shakeJar()
+    }
     // 畫面重新讀取放到最後（他的頁面重新讀取時會把這個視窗收掉，接著要問的「見完了嗎」就不見了）
     if (res.metPast) {
       const ok = await askConfirm({ title: '這次見完了嗎？', message: `約的是 ${md(res.meetDate)}，日子已經過了。見完了就接著記一下；還沒的話，首頁會再問你。`, okText: '見完了，記一下', cancelText: '還沒' })
@@ -327,6 +339,8 @@ export function InviteSheet({ userId, contact, waitLog, initialResult, onClose, 
           )}
         </div>
 
+        {person && <NeedAsk parts={ask} egg={askEgg} need={askNeed} onEgg={setAskEgg} onNeed={setAskNeed} style={sec} />}
+
         {err && <div style={{ color: DANGER, fontSize: 13, marginTop: 10 }}>{err}</div>}
         <button onClick={save} disabled={saving}
           style={{ width: '100%', marginTop: 14, padding: 13, border: 'none', borderRadius: RADIUS.md, background: PRIMARY, color: '#fff',
@@ -337,7 +351,7 @@ export function InviteSheet({ userId, contact, waitLog, initialResult, onClose, 
       {picking && (
         <div onClick={e => e.stopPropagation()}>
           <PersonPickSheet userId={userId} title="邀誰？" onClose={() => setPicking(false)}
-            onPick={c => { setPerson(c); setEvId(null); setPicking(false) }} />
+            onPick={c => { setPerson(c); setEvId(null); setPicking(false); setAsk(needAskParts(c)); setAskEgg(''); setAskNeed('') }} />
         </div>
       )}
     </div>

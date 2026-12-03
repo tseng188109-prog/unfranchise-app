@@ -55,7 +55,7 @@ window.__sync = async () => { await syncDaily3(supabase, 'u', T); await markDail
 window.__rpcCalls = []
 supabase.rpc = (name, args) => { window.__rpcCalls.push([name, args]); const r = {
   get_partner_tree: [{ id:'M', name:'小美', created_at:'2026-05-10T00:00:00Z', referrer_id:'u', depth:1, referred_count:0 }],
-  get_pending_partners: [], is_admin: false, get_partner_monthly_bv: [{ bv: 300, ibv: 30 }], get_partner_daily_checkins: [],
+  get_pending_partners: [], is_admin: false, get_partner_monthly_bv: [{ bv: 300, ibv: 30 }], get_partner_daily_checkins: window.__pdc || [],
   get_partner_week_stats: [{ contacts_total:34, contacts_new:5, top10_filled:6, top10_touched:2, talk:9, invites:4, invite_yes:1, invite_no:3, invite_wait:0, met:1, upcoming:1 }],
 }[name]; return Promise.resolve({ data: r === undefined ? null : r, error: null }) }
 function Start(){ const n=useNavigate(); window.__nav=n; return <div><button id="goHome" onClick={()=>n('/home')}>H</button></div> }

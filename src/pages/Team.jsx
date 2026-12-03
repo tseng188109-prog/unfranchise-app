@@ -11,6 +11,7 @@ import LoadingSpinner from './LoadingSpinner'
 import { GoodNewsCard, MyCheersCard, CheerSheet } from './teamCheer'
 import { loadPhrases, quoteOfDay, cheerStatus, loadBuddies, buddyRpc, markNewsSeen } from './teamData'
 import { titleOf, BUDDY_MAX } from '../lib/buddy'
+import { taskDoneIn, taskSubIn } from '../lib/taskState'
 import { DAILY_TASKS, WEEKLY_COUNTERS } from './taskDefinitions'
 import {
   PRIMARY, PRIMARY_SOFT, TEXT_MAIN, TEXT_MUTED, TEXT_SECONDARY,
@@ -194,8 +195,11 @@ export default function Team() {
 
   function handleDotClick(memberId, date) {
     if (expandedDay?.memberId === memberId && expandedDay?.date === date) {
-      setExpandedDay(null); setDayDetail(null)
+      // 再點同一個點點：整張收起來
+      setExpandedDay(null); setDayDetail(null); setExpandedId(null)
     } else {
+      // 收起來的時候點點點，也直接打開看那天（不然點了沒反應）
+      if (expandedId !== memberId) { setTeamMsg(''); setExpandedId(memberId) }
       fetchDayDetail(memberId, date)
     }
   }
@@ -606,6 +610,8 @@ export default function Team() {
                           const isFuture = d > today()
                           return (
                             <div key={d} style={{ flex:1,display:'flex',flexDirection:'column',alignItems:'center',gap:3 }}
+                              role={isFuture ? undefined : 'button'}
+                              aria-label={isFuture ? undefined : `${m.name} ${Number(d.slice(5,7))}/${Number(d.slice(8,10))} 的紀錄`}
                               onClick={e => { e.stopPropagation(); if (!isFuture) handleDotClick(m.user_id, d) }}>
                               <span style={{ fontSize:11,color: isT?PRIMARY:TEXT_MUTED }}>
                                 {DAYS_ZH[new Date(d+'T00:00:00').getDay()]}
@@ -687,7 +693,8 @@ export default function Team() {
                                 {/* 每日任務 */}
                                 <div style={{ marginBottom:10 }}>
                                   {DAILY_TASKS.map(t => {
-                                    const done = dayDetail.taskMap[t.key]
+                                    const done = taskDoneIn(dayDetail.taskMap, t.key)
+                                    const sub = taskSubIn(dayDetail.taskMap, t.key)
                                     return (
                                       <div key={t.key} style={{ display:'flex',alignItems:'center',gap:8,padding:'4px 0',
                                         borderBottom:`1px solid ${BORDER}` }}>
@@ -698,6 +705,7 @@ export default function Team() {
                                           color: done ? TEXT_MAIN : TEXT_MUTED }}>
                                           {t.label}
                                         </span>
+                                        {sub && <span style={{ fontSize:11,color:ACCENT_GREEN_TEXT,marginLeft:'auto' }}>{sub}</span>}
                                       </div>
                                     )
                                   })}

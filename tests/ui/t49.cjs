@@ -9,7 +9,7 @@ let fail = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); i
   await p.goto('http://127.0.0.1:8767/?nocheer=1&whatsnew=1'); await p.waitForTimeout(300)
   await p.evaluate(() => window.__nav('/lhome')); await p.waitForTimeout(4200)
   let t = await text()
-  ok(t.includes('這次更新了什麼') && t.includes('輕鬆、一般、事業') && t.includes('找推薦人一起二對一'), '更新後第一次打開首頁：跳出「這次更新了什麼」')
+  ok(t.includes('這次更新了什麼') && t.includes('順便問一次') && t.includes('有推進'), '更新後第一次打開首頁：跳出「這次更新了什麼」')
   await p.screenshot({ path: __dirname + '/shots/t49_whatsnew.png' })
   await p.getByRole('dialog', { name: '這次更新了什麼' }).getByRole('button', { name: '知道了' }).click(); await p.waitForTimeout(300)
   ok(!(await text()).includes('這次更新了什麼'), '按知道了就關掉')

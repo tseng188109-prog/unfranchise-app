@@ -22,3 +22,7 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# 練習資料的素材是公司手冊原文，不上傳
+練習資料/素材/
+check-result.json
